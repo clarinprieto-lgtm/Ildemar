@@ -586,6 +586,16 @@
             return { lat: lat2 * 180 / Math.PI, lon: lon2 * 180 / Math.PI };
         }
 
+        function obtenerNombreArchivoPrueba() {
+            const ahora = new Date();
+            const dd = String(ahora.getDate()).padStart(2, '0');
+            const mm = String(ahora.getMonth() + 1).padStart(2, '0');
+            const aaaa = ahora.getFullYear();
+            const xx = String(ahora.getHours()).padStart(2, '0');
+            const yy = String(ahora.getMinutes()).padStart(2, '0');
+            return `Prueba ${dd} ${mm} ${aaaa} ${xx}h ${yy}min`;
+        }
+
         function obtenerPuntosCalculados() {
             const tipo = document.getElementById('raceType').value;
             let listaPuntos = [];
@@ -837,11 +847,12 @@
   </trk>
 </gpx>`;
 
+            const nombreBase = obtenerNombreArchivoPrueba();
             const blob = new Blob([gpx], { type: 'application/gpx+xml' });
             const url = URL.createObjectURL(blob);
             const a = document.createElement('a');
             a.href = url;
-            a.download = `ildemar_iv_${tipo}.gpx`;
+            a.download = `${nombreBase}.gpx`;
             document.body.appendChild(a);
             a.click();
             document.body.removeChild(a);
@@ -876,11 +887,12 @@
                 csv += `"${p.nombre}",${p.lat.toFixed(6)},${p.lon.toFixed(6)}\n`;
             });
 
+            const nombreBase = obtenerNombreArchivoPrueba();
             const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
             const url = URL.createObjectURL(blob);
             const aElem = document.createElement('a');
             aElem.href = url;
-            aElem.download = `ildemar_iv_${tipo}_coordenadas.csv`;
+            aElem.download = `${nombreBase}.csv`;
             document.body.appendChild(aElem);
             aElem.click();
             document.body.removeChild(aElem);
@@ -888,4 +900,3 @@
     </script>
 </body>
 </html>
-
