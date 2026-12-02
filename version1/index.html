@@ -88,7 +88,7 @@
         .btn-orange { background: var(--orange-main); color: #FFF; width: 100%; }
         .btn-danger { background: var(--danger); color: #FFF; width: 100%; font-size: 0.75rem; padding: 6px; margin-top: 4px; }
         .btn-success { background: var(--success); color: #FFF; width: 100%; font-size: 0.85rem; padding: 8px; margin-top: 6px; }
-        
+
         .btn-gpx { background: var(--orange-main); color: #FFF; }
         .btn-csv { background: var(--orange-alt); color: #FFF; }
 
@@ -191,7 +191,7 @@
     <!-- 2. REGISTRO DE SALIDA (PIN Y COMITÉ) -->
     <div class="card" id="seccionSalida">
         <div class="card-title">2. Línea de salida (Pin y Comité)</div>
-        
+
         <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 10px;">
             <div>
                 <button class="btn btn-blue" onclick="marcarGPS('pin')">📍 GPS Pin</button>
@@ -206,7 +206,7 @@
         </div>
 
         <div style="font-size: 0.75rem; font-weight: 700; color: var(--text-gray); text-align: center; margin: 6px 0;">O introducir a mano (Grados y Minutos .000):</div>
-        
+
         <!-- Entrada manual Pin -->
         <div class="sub-config">
             <label style="font-weight:700; color:var(--blue-dark);">Pin Manual:</label>
@@ -249,7 +249,7 @@
     <!-- 3. PARÁMETROS Y CÁLCULOS -->
     <div class="card">
         <div class="card-title">3. Configuración y cálculos</div>
-        
+
         <div id="parametrosGenerales">
             <div class="form-group">
                 <label>Eje del viento (° Grados):</label>
@@ -382,12 +382,12 @@
         function cambiarTipoRegata() {
             const tipo = document.getElementById('raceType').value;
             const esTrianguloGenerico = (tipo === 'triangulo' || tipo === 'triangulo_olimpico');
-            
+
             document.getElementById('opcionesBastones').classList.toggle('hidden', tipo !== 'bastones');
             document.getElementById('opcionesTriangulo').classList.toggle('hidden', !esTrianguloGenerico);
             document.getElementById('opcionesCostera').classList.toggle('hidden', tipo !== 'costera');
             document.getElementById('parametrosGenerales').classList.toggle('hidden', tipo === 'costera');
-            
+
             const esCostera = (tipo === 'costera');
             document.getElementById('contenedorCanvas').classList.toggle('hidden', esCostera);
             document.getElementById('tituloGrafico').innerText = esCostera ? '4. Archivos de exportación' : '4. Campo esquemático y descargas';
@@ -516,11 +516,11 @@
                     let lat = pos.coords.latitude;
                     let lon = pos.coords.longitude;
                     puntosGPS[tipo] = { lat: lat, lon: lon };
-                    
+
                     let latDM = decimalToDM(lat, true);
                     let lonDM = decimalToDM(lon, false);
 
-                    document.getElementById(tipo + 'Info').innerHTML = 
+                    document.getElementById(tipo + 'Info').innerHTML =
                         `Lat: ${latDM.deg}° ${latDM.min}' ${latDM.hem}<br>Lon: ${lonDM.deg}° ${lonDM.min}' ${lonDM.hem}`;
                     document.getElementById('btnDel' + (tipo === 'comite' ? 'Comite' : 'Pin')).classList.remove('hidden');
 
@@ -624,7 +624,7 @@
                     let latVal = dmToDecimal(wp.latDeg, wp.latMin, wp.latHem);
                     let lonVal = dmToDecimal(wp.lonDeg, wp.lonMin, wp.lonHem);
                     if (!isNaN(latVal) && !isNaN(lonVal) && (wp.latDeg !== '' || wp.lonDeg !== '')) {
-                        let cleanName = (wp.nombre || 'WAYPOINT').normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase();
+                        let cleanName = (wp.nombre || 'WAYPOINT').normalize("NFD").replace(/[̀-ͯ]/g, "").toUpperCase();
                         listaPuntos.push({ nombre: cleanName, lat: latVal, lon: lonVal });
                     }
                 });
@@ -650,7 +650,7 @@
                     listaPuntos.push({ nombre: 'COMITE', lat: puntosGPS.comite.lat, lon: puntosGPS.comite.lon });
 
                     const barlo = calcularCoordenadaDestino(centroLat, centroLon, distancia, ejeViento);
-                    
+
                     let desm = null;
                     if (document.getElementById('checkOffset').checked) {
                         const modoOffset = document.getElementById('modoOffset').value;
@@ -666,7 +666,7 @@
                         let distLinea = modoPuertas === 'manual' ? (parseFloat(document.getElementById('puertasDistLinea').value) || 0.2) : 0.2;
                         let anchoMetros = modoPuertas === 'manual' ? (parseFloat(document.getElementById('puertasAncho').value) || 50) : 50;
                         const anchoNM = anchoMetros / 1852;
-                        
+
                         const centroPuerta = calcularCoordenadaDestino(centroLat, centroLon, distLinea, ejeViento);
                         puerta2P = calcularCoordenadaDestino(centroPuerta.lat, centroPuerta.lon, anchoNM / 2, ejeViento + 90);
                         puerta2S = calcularCoordenadaDestino(centroPuerta.lat, centroPuerta.lon, anchoNM / 2, ejeViento - 90);
@@ -732,7 +732,7 @@
                     let latVal = dmToDecimal(wp.latDeg, wp.latMin, wp.latHem);
                     let lonVal = dmToDecimal(wp.lonDeg, wp.lonMin, wp.lonHem);
                     if (!isNaN(latVal) && !isNaN(lonVal) && (wp.latDeg !== '' || wp.lonDeg !== '')) {
-                        let cleanName = (wp.nombre || 'WAYPOINT').normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase();
+                        let cleanName = (wp.nombre || 'WAYPOINT').normalize("NFD").replace(/[̀-ͯ]/g, "").toUpperCase();
                         puntosTrack.push({ nombre: cleanName, lat: latVal, lon: lonVal });
                     }
                 });
@@ -919,6 +919,7 @@
         function exportarGPX() {
             const tipo = document.getElementById('raceType').value;
             const puntosTrack = obtenerRutaGPX();
+            const nombreBase = obtenerNombreArchivoPrueba();
 
             if (!puntosTrack) {
                 alert("Faltan coordenadas de Comité y Pin o parámetros necesarios para generar la ruta.");
@@ -927,7 +928,7 @@
 
             let gpx = `<?xml version="1.0" encoding="UTF-8"?>
 <gpx version="1.1" creator="ILDEMAR IV App" xmlns="http://www.topografix.com/GPX/1/1">
-  <metadata><name>Regata - ${tipo.toUpperCase()}</name></metadata>\n`;
+  <metadata><name>${nombreBase}</name></metadata>\n`;
 
             if (puntosGPS.pin) {
                 gpx += `  <wpt lat="${puntosGPS.pin.lat.toFixed(6)}" lon="${puntosGPS.pin.lon.toFixed(6)}"><name>PIN</name></wpt>\n`;
@@ -937,7 +938,7 @@
             }
 
             gpx += `  <trk>
-    <name>Recorrido ${tipo.toUpperCase()}</name>
+    <name>${nombreBase}</name>
     <trkseg>\n`;
 
             puntosTrack.forEach(p => {
@@ -948,7 +949,6 @@
   </trk>
 </gpx>`;
 
-            const nombreBase = obtenerNombreArchivoPrueba();
             const blob = new Blob([gpx], { type: 'application/gpx+xml' });
             const url = URL.createObjectURL(blob);
             const a = document.createElement('a');
