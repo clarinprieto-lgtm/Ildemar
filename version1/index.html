@@ -221,7 +221,7 @@
                 <div class="dm-grid">
                     <input type="number" id="pinLonDeg" placeholder="º" oninput="actualizarManual('pin')">
                     <input type="number" id="pinLonMin" step="0.001" placeholder="'" oninput="actualizarManual('pin')">
-                    <select id="pinLonHem" onchange="actualizarManual('pin')"><option value="E">E</option><option value="W">W</option></select>
+                    <select id="pinLonHem" onchange="actualizarManual('pin')"><option value="E">E</option><option value="W" selected>W</option></select>
                 </div>
             </div>
         </div>
@@ -240,7 +240,7 @@
                 <div class="dm-grid">
                     <input type="number" id="comiteLonDeg" placeholder="º" oninput="actualizarManual('comite')">
                     <input type="number" id="comiteLonMin" step="0.001" placeholder="'" oninput="actualizarManual('comite')">
-                    <select id="comiteLonHem" onchange="actualizarManual('comite')"><option value="E">E</option><option value="W">W</option></select>
+                    <select id="comiteLonHem" onchange="actualizarManual('comite')"><option value="E">E</option><option value="W" selected>W</option></select>
                 </div>
             </div>
         </div>
@@ -305,21 +305,6 @@
             </div>
         </div>
 
-        <!-- TRIÁNGULO Y TRIÁNGULO OLÍMPICO -->
-        <div id="opcionesTriangulo" class="hidden">
-            <div class="form-group">
-                <label>Geometría del triángulo:</label>
-                <select id="modoTriangulo" onchange="toggleManualTriangulo()">
-                    <option value="auto">Automático (Equilátero 120°)</option>
-                    <option value="manual">Manual (Definir ángulo de giro)</option>
-                </select>
-            </div>
-            <div id="configTriangulo" class="sub-config hidden">
-                <label>Ángulo de apertura del triángulo (°):</label>
-                <input type="number" id="triAnguloManual" value="120" oninput="actualizarDibujo()">
-            </div>
-        </div>
-
         <!-- COSTERA -->
         <div id="opcionesCostera" class="hidden">
             <div class="form-group" style="display: flex; align-items: center; gap: 8px;">
@@ -374,7 +359,7 @@
 
         function inicializarWaypointCosteroInicial() {
             if (waypointsCosteros.length === 0) {
-                waypointsCosteros.push({ nombre: 'Waypoint 1', latDeg: '', latMin: '', latHem: 'N', lonDeg: '', lonMin: '', lonHem: 'E' });
+                waypointsCosteros.push({ nombre: 'Waypoint 1', latDeg: '', latMin: '', latHem: 'N', lonDeg: '', lonMin: '', lonHem: 'W' });
                 renderizarWaypointsCosteros();
             }
         }
@@ -384,7 +369,6 @@
             const esTrianguloGenerico = (tipo === 'triangulo' || tipo === 'triangulo_olimpico');
 
             document.getElementById('opcionesBastones').classList.toggle('hidden', tipo !== 'bastones');
-            document.getElementById('opcionesTriangulo').classList.toggle('hidden', !esTrianguloGenerico);
             document.getElementById('opcionesCostera').classList.toggle('hidden', tipo !== 'costera');
             document.getElementById('parametrosGenerales').classList.toggle('hidden', tipo === 'costera');
 
@@ -419,11 +403,6 @@
             actualizarDibujo();
         }
 
-        function toggleManualTriangulo() {
-            const manual = document.getElementById('modoTriangulo').value === 'manual';
-            document.getElementById('configTriangulo').classList.toggle('hidden', !manual);
-            actualizarDibujo();
-        }
 
         function toggleCosteraOffset() {
             const activo = document.getElementById('checkCosteraOffset').checked;
@@ -432,7 +411,7 @@
         }
 
         function agregarWaypointCostero() {
-            waypointsCosteros.push({ nombre: `Waypoint ${waypointsCosteros.length + 1}`, latDeg: '', latMin: '', latHem: 'N', lonDeg: '', lonMin: '', lonHem: 'E' });
+            waypointsCosteros.push({ nombre: `Waypoint ${waypointsCosteros.length + 1}`, latDeg: '', latMin: '', latHem: 'N', lonDeg: '', lonMin: '', lonHem: 'W' });
             renderizarWaypointsCosteros();
         }
 
