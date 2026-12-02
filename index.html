@@ -766,7 +766,6 @@
                 }
 
                 let puerta2P = null;
-                let puerta2S = null;
                 if (document.getElementById('checkPuertas').checked) {
                     const modoPuertas = document.getElementById('modoPuertas').value;
                     let distLinea = modoPuertas === 'manual' ? (parseFloat(document.getElementById('puertasDistLinea').value) || 0.2) : 0.2;
@@ -775,7 +774,6 @@
 
                     const centroPuerta = calcularCoordenadaDestino(centroLat, centroLon, distLinea, ejeViento);
                     puerta2P = calcularCoordenadaDestino(centroPuerta.lat, centroPuerta.lon, anchoNM / 2, ejeViento + 90);
-                    puerta2S = calcularCoordenadaDestino(centroPuerta.lat, centroPuerta.lon, anchoNM / 2, ejeViento - 90);
                 }
 
                 for (let i = 1; i <= numMangas; i++) {
@@ -784,9 +782,8 @@
                         puntosTrack.push({ nombre: 'OFFSET', lat: desm.lat, lon: desm.lon });
                     }
                     if (i < numMangas) {
-                        if (document.getElementById('checkPuertas').checked && puerta2P && puerta2S) {
+                        if (document.getElementById('checkPuertas').checked && puerta2P) {
                             puntosTrack.push({ nombre: 'PUERTA 2P', lat: puerta2P.lat, lon: puerta2P.lon });
-                            puntosTrack.push({ nombre: 'PUERTA 2S', lat: puerta2S.lat, lon: puerta2S.lon });
                         } else {
                             puntosTrack.push({ nombre: 'PIN', lat: puntosGPS.pin.lat, lon: puntosGPS.pin.lon });
                         }
