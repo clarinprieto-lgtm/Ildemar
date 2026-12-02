@@ -711,6 +711,108 @@
             return listaPuntos.length > 0 ? listaPuntos : null;
         }
 
+        function obtenerRutaGPX() {
+            const tipo = document.getElementById('raceType').value;
+            let puntosTrack = [];
+
+            if (tipo === 'costera') {
+                let refLat = puntosGPS && puntosGPS.comite ? puntosGPS.comite.lat : 39.4;
+                let refLon = puntosGPS && puntosGPS.comite ? puntosGPS.comite.lon : -0.3;
+
+                if (document.getElementById('checkCosteraOffset').checked) {
+                    let cDist = parseFloat(document.getElementById('costeraOffsetDist').value);
+                    let cRumbo = parseFloat(document.getElementById('costeraOffsetRumbo').value);
+                    if (!isNaN(cDist) && !isNaN(cRumbo)) {
+                        const offCostera = calcularCoordenadaDestino(refLat, refLon, cDist, cRumbo);
+                        puntosTrack.push({ nombre: 'DESMARQUE', lat: offCostera.lat, lon: offCostera.lon });
+                    }
+                }
+
+                waypointsCosteros.forEach(wp => {
+                    let latVal = dmToDecimal(wp.latDeg, wp.latMin, wp.latHem);
+                    let lonVal = dmToDecimal(wp.lonDeg, wp.lonMin, wp.lonHem);
+                    if (!isNaN(latVal) && !isNaN(lonVal) && (wp.latDeg !== '' || wp.lonDeg !== '')) {
+                        let cleanName = (wp.nombre || 'WAYPOINT').normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase();
+                        puntosTrack.push({ nombre: cleanName, lat: latVal, lon: lonVal });
+                    }
+                });
+
+                if (puntosGPS.comite && puntosTrack.length > 0) {
+                    puntosTrack.push({ nombre: 'COMITE', lat: puntosGPS.comite.lat, lon: puntosGPS.comite.lon });
+                }
+
+                return puntosTrack.length > 0 ? puntosTrack : null;
+            }
+
+            if (!puntosGPS.comite || !puntosGPS.pin) return null;
+
+            const ejeViento = parseFloat(document.getElementById('ejeViento').value);
+            const distancia = parseFloat(document.getElementById('distanciaBarlo').value);
+            if (isNaN(ejeViento) || isNaN(distancia)) return null;
+
+            const centroLat = (puntosGPS.comite.lat + puntosGPS.pin.lat) / 2;
+            const centroLon = (puntosGPS.comite.lon + puntosGPS.pin.lon) / 2;
+            const barlo = calcularCoordenadaDestino(centroLat, centroLon, distancia, ejeViento);
+
+            if (tipo === 'bastones') {
+                let numMangas = parseInt(document.getElementById('numMangas').value) || 1;
+
+                let desm = null;
+                if (document.getElementById('checkOffset').checked) {
+                    const modoOffset = document.getElementById('modoOffset').value;
+                    let offDist = modoOffset === 'manual' ? (parseFloat(document.getElementById('offsetDist').value) || 0.1) : 0.1;
+                    let offAng = ejeViento - 90;
+                    desm = calcularCoordenadaDestino(barlo.lat, barlo.lon, offDist, offAng);
+                }
+
+                let puerta2P = null;
+                let puerta2S = null;
+                if (document.getElementById('checkPuertas').checked) {
+                    const modoPuertas = document.getElementById('modoPuertas').value;
+                    let distLinea = modoPuertas === 'manual' ? (parseFloat(document.getElementById('puertasDistLinea').value) || 0.2) : 0.2;
+                    let anchoMetros = modoPuertas === 'manual' ? (parseFloat(document.getElementById('puertasAncho').value) || 50) : 50;
+                    const anchoNM = anchoMetros / 1852;
+
+                    const centroPuerta = calcularCoordenadaDestino(centroLat, centroLon, distLinea, ejeViento);
+                    puerta2P = calcularCoordenadaDestino(centroPuerta.lat, centroPuerta.lon, anchoNM / 2, ejeViento + 90);
+                    puerta2S = calcularCoordenadaDestino(centroPuerta.lat, centroPuerta.lon, anchoNM / 2, ejeViento - 90);
+                }
+
+                for (let i = 1; i <= numMangas; i++) {
+                    puntosTrack.push({ nombre: 'BALIZA 1', lat: barlo.lat, lon: barlo.lon });
+                    if (document.getElementById('checkOffset').checked && desm) {
+                        puntosTrack.push({ nombre: 'OFFSET', lat: desm.lat, lon: desm.lon });
+                    }
+                    if (i < numMangas) {
+                        if (document.getElementById('checkPuertas').checked && puerta2P && puerta2S) {
+                            puntosTrack.push({ nombre: 'PUERTA 2P', lat: puerta2P.lat, lon: puerta2P.lon });
+                            puntosTrack.push({ nombre: 'PUERTA 2S', lat: puerta2S.lat, lon: puerta2S.lon });
+                        } else {
+                            puntosTrack.push({ nombre: 'PIN', lat: puntosGPS.pin.lat, lon: puntosGPS.pin.lon });
+                        }
+                    }
+                }
+                puntosTrack.push({ nombre: 'COMITE', lat: puntosGPS.comite.lat, lon: puntosGPS.comite.lon });
+
+            } else if (tipo === 'triangulo' || tipo === 'triangulo_olimpico') {
+                let anguloReach = ejeViento - 120;
+                const reach = calcularCoordenadaDestino(barlo.lat, barlo.lon, distancia, anguloReach);
+
+                puntosTrack.push({ nombre: 'BALIZA 1', lat: barlo.lat, lon: barlo.lon });
+                puntosTrack.push({ nombre: 'BALIZA 2', lat: reach.lat, lon: reach.lon });
+
+                if (tipo === 'triangulo') {
+                    puntosTrack.push({ nombre: 'COMITE', lat: puntosGPS.comite.lat, lon: puntosGPS.comite.lon });
+                } else if (tipo === 'triangulo_olimpico') {
+                    puntosTrack.push({ nombre: 'PIN', lat: puntosGPS.pin.lat, lon: puntosGPS.pin.lon });
+                    puntosTrack.push({ nombre: 'BALIZA 1', lat: barlo.lat, lon: barlo.lon });
+                    puntosTrack.push({ nombre: 'COMITE', lat: puntosGPS.comite.lat, lon: puntosGPS.comite.lon });
+                }
+            }
+
+            return puntosTrack.length > 0 ? puntosTrack : null;
+        }
+
         function actualizarDibujo() {
             const tipo = document.getElementById('raceType').value;
             if (tipo === 'costera') return;
@@ -819,23 +921,25 @@
 
         function exportarGPX() {
             const tipo = document.getElementById('raceType').value;
-            const puntos = obtenerPuntosCalculados();
+            const puntosTrack = obtenerRutaGPX();
 
-            if (!puntos) {
-                alert("Faltan coordenadas de Comité y Pin o parámetros necesarios.");
+            if (!puntosTrack) {
+                alert("Faltan coordenadas de Comité y Pin o parámetros necesarios para generar la ruta.");
                 return;
             }
 
-            let centroLat = (puntos[0].lat + puntos[1].lat) / 2;
-            let centroLon = (puntos[0].lon + puntos[1].lon) / 2;
-
-            let puntosTrack = [...puntos];
-            puntosTrack.splice(0, 2, { nombre: 'CENTRO LINEA', lat: centroLat, lon: centroLon });
-
             let gpx = `<?xml version="1.0" encoding="UTF-8"?>
 <gpx version="1.1" creator="ILDEMAR IV App" xmlns="http://www.topografix.com/GPX/1/1">
-  <metadata><name>Regata - ${tipo.toUpperCase()}</name></metadata>
-  <trk>
+  <metadata><name>Regata - ${tipo.toUpperCase()}</name></metadata>\n`;
+
+            if (puntosGPS.pin) {
+                gpx += `  <wpt lat="${puntosGPS.pin.lat.toFixed(6)}" lon="${puntosGPS.pin.lon.toFixed(6)}"><name>PIN</name></wpt>\n`;
+            }
+            if (puntosGPS.comite) {
+                gpx += `  <wpt lat="${puntosGPS.comite.lat.toFixed(6)}" lon="${puntosGPS.comite.lon.toFixed(6)}"><name>COMITE</name></wpt>\n`;
+            }
+
+            gpx += `  <trk>
     <name>Recorrido ${tipo.toUpperCase()}</name>
     <trkseg>\n`;
 
