@@ -96,7 +96,6 @@
         line-height: 1.05;
     }
     .team-title span { color: var(--orange-main); }
-    .team-title #velaCab { color: #FFFFFF; white-space: nowrap; }
     .team-subtitle {
         font-size: .72rem;
         color: #C7D5F2;
@@ -379,7 +378,7 @@
         <path d="M5 38 Q24 44 43 38 L40 42 Q24 47 8 42 Z" fill="#7FA2E8"/>
     </svg>
     <div>
-        <div class="team-title">Ildemar <span>IV</span><span id="velaCab"></span></div>
+        <div class="team-title">Ildemar <span>IV</span></div>
         <div class="team-subtitle">Sailing Team · Campo de regatas</div>
     </div>
     <button type="button" class="theme-btn" id="btnTema" onclick="alternarTema()" aria-label="Cambiar entre modo día y modo noche" title="Modo noche"></button>
@@ -936,9 +935,7 @@
         const est = document.getElementById('orcEstado');
         document.getElementById('btnOrcEliminar').disabled = !datosOrc;
         const vela = (datosOrc && datosOrc.vela) ? datosOrc.vela.replace('-', '') : '';
-        document.getElementById('velaCab').textContent = vela ? ' - ' + vela : '';
         if (!datosOrc) { est.textContent = 'Sin archivo cargado'; return; }
-        if (!datosOrc.vela) { est.textContent = 'Certificado cargado sin nº de vela: vuelve a cargar el archivo'; return; }
         const det = [datosOrc.barco, vela, datosOrc.ref && ('Ref. ' + datosOrc.ref), datosOrc.valido && ('válido hasta ' + datosOrc.valido)].filter(Boolean).join(' · ');
         est.textContent = det || 'Certificado cargado';
     }
@@ -1922,4 +1919,3 @@
 </script>
 
 </body>
-</html>
