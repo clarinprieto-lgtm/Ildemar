@@ -1,0 +1,2101 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ILDEMAR IV Regatas Valencia</title>
+<meta name="claude:search" content="Herramienta para definir campos de regata (bastones, triángulo, triángulo olímpico y costera): se introducen viento, línea de salida y waypoints, se calculan las balizas, se dibujan sobre un mapa náutico y se exportan a GPX y CSV. Aspecto en azul marino y naranja, con modo noche.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@600;700&display=swap">
+<script>
+/* Marca del barco (nombre y colores): se aplica antes de pintar para evitar parpadeos */
+(function () {
+    function hex(h) { h = String(h).replace('#', ''); return [0, 2, 4].map(function (i) { return parseInt(h.substr(i, 2), 16); }); }
+    function toHex(a) { return '#' + a.map(function (v) { v = Math.max(0, Math.min(255, Math.round(v))); return (v < 16 ? '0' : '') + v.toString(16); }).join('').toUpperCase(); }
+    window.escalaColor = function (h, f) { return toHex(hex(h).map(function (v) { return v * f; })); };
+    window.MARCA_DEFECTO = { nombre: 'Ildemar IV', primario: '#12306E', secundario: '#F97316' };
+    window.MARCA = Object.assign({}, window.MARCA_DEFECTO);
+    window.aplicarMarcaCss = function () {
+        var m = window.MARCA, r = document.documentElement.style;
+        r.setProperty('--blue-dark', m.primario);
+        r.setProperty('--blue-deep', window.escalaColor(m.primario, 0.75));
+        r.setProperty('--grad-end', window.escalaColor(m.primario, 1.4));
+        r.setProperty('--orange-main', m.secundario);
+        r.setProperty('--orange-alt', m.secundario);
+    };
+    try {
+        var g = JSON.parse(localStorage.getItem('ildemar-marca') || 'null');
+        if (g) {
+            if (typeof g.nombre === 'string' && g.nombre.trim()) window.MARCA.nombre = g.nombre.trim().slice(0, 28);
+            if (/^#[0-9a-fA-F]{6}$/.test(g.primario)) window.MARCA.primario = g.primario.toUpperCase();
+            if (/^#[0-9a-fA-F]{6}$/.test(g.secundario)) window.MARCA.secundario = g.secundario.toUpperCase();
+        }
+    } catch (e) {}
+    window.aplicarMarcaCss();
+})();
+</script>
+<style>
+    :root {
+        --bg-color: #F1F5F9;
+        --card-bg: #FFFFFF;
+        --border-color: #E2E8F0;
+        --blue-dark: #12306E;
+        --blue-deep: #0B2455;
+        --blue-soft: #2563EB;
+        --orange-main: #F97316;
+        --orange-alt: #F97316;
+        --grad-end: #1B4399;
+        --text-dark: #1E293B;
+        --text-gray: #64748B;
+        --danger: #EF4444;
+        --success: #22C55E;
+        --field-bg: #F8FAFC;
+        --sub-bg: #EEF2F8;
+        --title: var(--blue-dark);
+        --tile-focus: #FFFFFF;
+        --select-bg: #FFFFFF;
+        --sub-orange-bg: color-mix(in srgb, var(--orange-main) 8%, #FFFFFF);
+        --sub-orange-border: color-mix(in srgb, var(--orange-main) 35%, #FFFFFF);
+        --danger-bg: #FEE2E2;
+        --danger-text: #B91C1C;
+        --switch-off: #CBD5E1;
+        --placeholder: #B6C1D3;
+        --shadow: 0 1px 2px rgba(15,32,70,.06), 0 8px 24px rgba(15,32,70,.07);
+        --font-body: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+        --font-display: 'Space Grotesk', 'Inter', -apple-system, "Segoe UI", Roboto, sans-serif;
+    }
+
+    /* Modo noche */
+    @media (prefers-color-scheme: dark) {
+        :root:not([data-theme="light"]) {
+            --bg-color: color-mix(in srgb, var(--blue-dark) 33%, #000000); --card-bg: color-mix(in srgb, var(--blue-dark) 52%, #000000); --border-color: color-mix(in srgb, var(--blue-dark) 78%, #000000);
+            --text-dark: #E6ECF8; --text-gray: #A3AEC6; --field-bg: color-mix(in srgb, var(--blue-dark) 40%, #000000); --sub-bg: color-mix(in srgb, var(--blue-dark) 68%, #000000);
+            --title: color-mix(in srgb, var(--blue-dark) 40%, #FFFFFF); --tile-focus: color-mix(in srgb, var(--blue-dark) 28%, #000000); --select-bg: color-mix(in srgb, var(--blue-dark) 40%, #000000);
+            --sub-orange-bg: color-mix(in srgb, var(--orange-main) 12%, #0C0C0C); --sub-orange-border: color-mix(in srgb, var(--orange-main) 40%, #000000);
+            --danger-bg: #4A1D24; --danger-text: #FCA5A5; --switch-off: color-mix(in srgb, var(--blue-dark) 45%, #6B7280); --placeholder: color-mix(in srgb, var(--blue-dark) 45%, #8A94A8);
+            --shadow: 0 1px 2px rgba(0,0,0,.45), 0 8px 24px rgba(0,0,0,.35);
+            color-scheme: dark;
+        }
+    }
+    :root[data-theme="dark"] {
+        --bg-color: color-mix(in srgb, var(--blue-dark) 33%, #000000); --card-bg: color-mix(in srgb, var(--blue-dark) 52%, #000000); --border-color: color-mix(in srgb, var(--blue-dark) 78%, #000000);
+        --text-dark: #E6ECF8; --text-gray: #A3AEC6; --field-bg: color-mix(in srgb, var(--blue-dark) 40%, #000000); --sub-bg: color-mix(in srgb, var(--blue-dark) 68%, #000000);
+        --title: color-mix(in srgb, var(--blue-dark) 40%, #FFFFFF); --tile-focus: color-mix(in srgb, var(--blue-dark) 28%, #000000); --select-bg: color-mix(in srgb, var(--blue-dark) 40%, #000000);
+        --sub-orange-bg: color-mix(in srgb, var(--orange-main) 12%, #0C0C0C); --sub-orange-border: color-mix(in srgb, var(--orange-main) 40%, #000000);
+        --danger-bg: #4A1D24; --danger-text: #FCA5A5; --switch-off: color-mix(in srgb, var(--blue-dark) 45%, #6B7280); --placeholder: color-mix(in srgb, var(--blue-dark) 45%, #8A94A8);
+        --shadow: 0 1px 2px rgba(0,0,0,.45), 0 8px 24px rgba(0,0,0,.35);
+        color-scheme: dark;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: var(--font-body); }
+
+    body {
+        background-color: var(--bg-color);
+        color: var(--text-dark);
+        padding-block: 0 24px;
+        padding-left: max(16px, env(safe-area-inset-left, 0px));
+        padding-right: max(16px, env(safe-area-inset-right, 0px));
+        max-width: 640px;
+        margin: 0 auto;
+        font-size: 15px;
+        line-height: 1.4;
+    }
+
+    /* Cabecera */
+    .header {
+        margin: 0 calc(-1 * max(16px, env(safe-area-inset-left, 0px)));
+        padding: 22px max(16px, env(safe-area-inset-right, 0px)) 20px max(16px, env(safe-area-inset-left, 0px));
+        background: linear-gradient(135deg, var(--blue-deep) 0%, var(--blue-dark) 60%, var(--grad-end) 100%);
+        border-bottom: 4px solid var(--orange-main);
+        margin-bottom: 16px;
+        display: flex;
+        align-items: center;
+        gap: 14px;
+        border-radius: 0 0 22px 22px;
+    }
+    .header svg { flex: none; }
+    .team-title {
+        font-family: var(--font-display);
+        font-size: 1.6rem;
+        font-weight: 700;
+        color: #FFFFFF;
+        text-transform: uppercase;
+        letter-spacing: .02em;
+        line-height: 1.05;
+    }
+    .team-title span { color: var(--orange-main); }
+    .team-subtitle {
+        font-size: .72rem;
+        color: #C7D5F2;
+        font-weight: 600;
+        text-transform: uppercase;
+        letter-spacing: .14em;
+        margin-top: 6px;
+    }
+
+    .card {
+        background: var(--card-bg);
+        border-radius: 18px;
+        padding: 16px;
+        margin-bottom: 14px;
+        border: 1px solid var(--border-color);
+        box-shadow: var(--shadow);
+    }
+    .card-title {
+        font-family: var(--font-display);
+        font-size: 1.02rem;
+        font-weight: 700;
+        color: var(--title);
+        margin-bottom: 12px;
+        display: flex;
+        align-items: center;
+        gap: 10px;
+    }
+    .step {
+        flex: none;
+        width: 24px; height: 24px;
+        border-radius: 50%;
+        background: var(--orange-main);
+        color: #FFF;
+        font-size: .78rem;
+        display: grid; place-items: center;
+    }
+
+    .btn {
+        padding: 12px;
+        border-radius: 12px;
+        border: none;
+        font-weight: 700;
+        font-size: .95rem;
+        cursor: pointer;
+        text-align: center;
+        width: 100%;
+        display: block;
+        margin-top: 8px;
+        transition: filter .15s, transform .05s;
+    }
+    .btn:hover { filter: brightness(1.08); }
+    .btn:active { transform: translateY(1px); }
+    .btn-blue { background: var(--blue-dark); color: #FFF; }
+    .btn-orange { background: var(--orange-main); color: #FFF; }
+    .btn-danger { background: var(--danger-bg); color: var(--danger-text); width: 100%; font-size: .75rem; padding: 7px; margin-top: 4px; }
+    .btn-success { background: var(--success); color: #FFF; font-size: .85rem; padding: 10px; margin-top: 6px; }
+    .btn-gpx { background: var(--orange-main); color: #FFF; }
+    .btn-csv { background: var(--blue-dark); color: #FFF; }
+
+    .coords-info {
+        font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+        font-size: .72rem;
+        color: var(--text-gray);
+        margin-top: 6px;
+        background: var(--field-bg);
+        padding: 6px;
+        border-radius: 8px;
+        border: 1px dashed var(--border-color);
+        text-align: center;
+    }
+
+    .form-group { margin-bottom: 10px; }
+    label { display: block; font-size: .8rem; font-weight: 600; margin-bottom: 4px; color: var(--text-dark); }
+
+    select, input {
+        width: 100%;
+        padding: 9px 10px;
+        border: 1px solid var(--border-color);
+        border-radius: 10px;
+        background: var(--field-bg);
+        color: var(--text-dark);
+        font-size: .92rem;
+    }
+    select:focus-visible, input:focus-visible, .btn:focus-visible {
+        outline: 2px solid var(--orange-main);
+        outline-offset: 1px;
+    }
+    input[type=checkbox] { accent-color: var(--orange-main); width: auto; }
+
+    .sub-config { background: var(--sub-orange-bg); border: 1px solid var(--sub-orange-border); padding: 12px; border-radius: 14px; margin-top: 8px; margin-bottom: 10px; }
+    .sub-config > label { font-size: .7rem; text-transform: uppercase; letter-spacing: .06em; color: var(--text-gray); font-weight: 700; }
+    .sub-config select { background: var(--select-bg); }
+
+    /* Sección 3: casillas casi cuadradas */
+    .tile-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+    .tile {
+        display: flex; flex-direction: column; justify-content: space-between; gap: 8px;
+        min-height: 88px; margin: 0;
+        background: var(--field-bg);
+        border: 1.5px solid var(--border-color);
+        border-radius: 16px;
+        padding: 12px;
+        cursor: text;
+        transition: border-color .15s, box-shadow .15s, background .15s;
+    }
+    .tile:focus-within { background: var(--tile-focus); border-color: var(--orange-main); box-shadow: 0 0 0 3px color-mix(in srgb, var(--orange-main) 22%, transparent); }
+    .tile-label { font-size: .68rem; text-transform: uppercase; letter-spacing: .06em; color: var(--text-gray); font-weight: 700; line-height: 1.2; }
+    .tile-row { display: flex; align-items: baseline; gap: 6px; min-width: 0; }
+    .tile input {
+        flex: 1; min-width: 0; width: 100%;
+        border: 0; background: transparent; padding: 0; border-radius: 0;
+        font-family: var(--font-display); font-size: 1.7rem; font-weight: 700; color: var(--title);
+    }
+    .tile input::placeholder { color: var(--placeholder); }
+    .tile input:focus-visible { outline: none; }
+    .unit { flex: none; font-size: .9rem; font-weight: 700; color: var(--orange-main); }
+
+    .switch-row {
+        display: flex; align-items: center; justify-content: space-between; gap: 12px;
+        margin: 12px 0 0; padding: 12px 14px;
+        background: var(--field-bg); border: 1.5px solid var(--border-color); border-radius: 16px;
+        cursor: pointer;
+    }
+    .switch-text { display: flex; flex-direction: column; min-width: 0; font-size: .92rem; font-weight: 600; color: var(--text-dark); }
+    .switch-text small { font-size: .72rem; font-weight: 500; color: var(--text-gray); margin-top: 2px; }
+    input.switch {
+        -webkit-appearance: none; appearance: none; flex: none;
+        width: 48px; height: 28px; padding: 0; border: 0; border-radius: 14px;
+        background: var(--switch-off); position: relative; cursor: pointer; transition: background .2s;
+    }
+    input.switch::after {
+        content: ""; position: absolute; top: 3px; left: 3px; width: 22px; height: 22px;
+        border-radius: 50%; background: #FFFFFF; box-shadow: 0 1px 3px rgba(15,32,70,.3); transition: transform .2s;
+    }
+    input.switch:checked { background: var(--orange-main); }
+    input.switch:checked::after { transform: translateX(20px); }
+    .switch-row:has(input.switch:checked) { border-color: var(--sub-orange-border); background: var(--sub-orange-bg); }
+
+    @media (max-width: 340px) { .tile input { font-size: 1.4rem; } .tile { padding: 10px; } }
+    /* Bastones: tres casillas en una fila */
+    .tile-grid.tres { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+    .tile-grid.tres .tile { padding: 10px 9px; }
+    .tile-grid.tres .tile-label { font-size: .6rem; letter-spacing: .03em; }
+    .tile-grid.tres .tile input { font-size: 1.3rem; }
+    .tile-grid.tres .unit { font-size: .72rem; }
+    .tile-switch { cursor: pointer; align-items: flex-start; }
+    .tile-switch input.switch { width: 48px; height: 28px; flex: none; }
+    /* Laylines teóricos */
+    .orc-box { display: flex; align-items: center; gap: 10px; background: var(--field-bg); border: 1.5px solid var(--border-color); border-radius: 16px; padding: 12px; }
+    .orc-info { flex: 1; min-width: 0; }
+    .orc-estado { margin: 6px 0 0; font-size: .88rem; font-weight: 600; color: var(--title); overflow-wrap: anywhere; }
+    .orc-botones { display: flex; gap: 8px; flex: none; }
+    .orc-icono {
+        width: 40px; height: 40px; flex: none; padding: 0; border: 0; border-radius: 12px; cursor: pointer;
+        display: grid; place-items: center; background: var(--orange-main); color: #FFF; transition: filter .15s, transform .05s;
+    }
+    .orc-icono svg { width: 20px; height: 20px; }
+    .orc-icono:hover { filter: brightness(1.08); }
+    .orc-icono:active { transform: translateY(1px); }
+    .orc-icono.orc-borrar { background: var(--danger-bg); color: var(--danger-text); }
+    .orc-icono[disabled] { opacity: .4; cursor: default; filter: none; }
+    .orc-icono:focus-visible { outline: 2px solid var(--orange-main); outline-offset: 2px; }
+    .orc-msg { margin: 10px 2px 0; font-size: .78rem; color: var(--text-gray); min-height: 1em; }
+    .orc-msg.error { color: var(--danger-text); }
+    .laylines { position: relative; width: 100%; max-width: 380px; aspect-ratio: 1 / 1; margin: 12px auto 0; }
+    .laylines svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+    .layline-tile {
+        position: absolute; width: 31%; transform: translate(-50%, -50%);
+        background: var(--field-bg); border: 1.5px solid var(--border-color); border-radius: 14px;
+        padding: 8px 4px; text-align: center; display: flex; flex-direction: column; gap: 3px;
+    }
+    .layline-tile .tile-label { font-size: .58rem; letter-spacing: .03em; }
+    .layline-valor { font-family: var(--font-display); font-size: 1.25rem; font-weight: 700; color: var(--title); line-height: 1.1; }
+    .layline-tile.principal { border-color: var(--sub-orange-border); background: var(--sub-orange-bg); }
+    .layline-tile.principal .layline-valor { color: var(--orange-main); }
+    .waypoint-item { background: var(--field-bg); border: 1px solid var(--border-color); padding: 10px; border-radius: 12px; margin-bottom: 8px; }
+
+    .dm-grid { display: grid; grid-template-columns: 1fr 1fr 1fr auto; gap: 4px; align-items: center; }
+    .dm-grid > * { min-width: 0; }
+
+    /* Mapa */
+    .canvas-container {
+        position: relative;
+        width: 100%;
+        height: 440px;
+        background: var(--blue-deep);
+        border-radius: 14px;
+        overflow: hidden;
+        margin-bottom: 10px;
+        box-shadow: inset 0 0 0 1px rgba(255,255,255,.08);
+    }
+    canvas { width: 100%; height: 100%; display: block; }
+
+    .legend { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: .72rem; color: var(--text-gray); margin-bottom: 4px; }
+    .legend span { display: inline-flex; align-items: center; gap: 6px; }
+    .legend i { width: 11px; height: 11px; border-radius: 50%; display: inline-block; border: 2px solid #FFF; box-shadow: 0 0 0 1px #CBD5E1; }
+    .legend i.line { width: 18px; height: 0; border: 0; border-top: 3px dashed var(--orange-main); border-radius: 0; box-shadow: none; }
+    .legend i.pc { background: radial-gradient(circle, var(--blue-dark) 0 2px, #FFFFFF 2.5px); border: 2px solid var(--blue-dark); box-shadow: none; }
+    .legend { margin-bottom: 8px; }
+
+    /* Selector de tipo de regata */
+    .type-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+    @media (min-width: 540px) { .type-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+    .type-tile {
+        display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px;
+        aspect-ratio: 1 / 0.82; min-height: 88px; margin: 0; padding: 10px;
+        background: var(--field-bg); color: var(--title);
+        border: 1.5px solid var(--border-color); border-radius: 16px;
+        font-size: .8rem; font-weight: 700; line-height: 1.15; text-align: center;
+        cursor: pointer; transition: background .15s, border-color .15s, color .15s;
+    }
+    .type-tile svg { width: 34px; height: 34px; flex: none; color: var(--orange-main); }
+    .type-tile:hover { border-color: #FDBA74; }
+    .type-tile.active { background: var(--blue-dark); border-color: var(--blue-dark); color: #FFFFFF; }
+    .type-tile:focus-visible { outline: 2px solid var(--orange-main); outline-offset: 2px; }
+
+    .theme-btn {
+        margin-left: auto; flex: none; width: 40px; height: 40px; border-radius: 50%;
+        border: 1.5px solid rgba(255,255,255,.35); background: rgba(255,255,255,.08); color: #FFFFFF;
+        display: grid; place-items: center; cursor: pointer;
+    }
+    .theme-btn:hover { background: rgba(255,255,255,.18); }
+    .theme-btn:focus-visible { outline: 2px solid var(--orange-main); outline-offset: 2px; }
+    .theme-btn svg { width: 20px; height: 20px; }
+
+    /* Controles del mapa */
+    .map-ctl { position: absolute; right: 10px; bottom: 10px; display: flex; flex-direction: column; gap: 6px; z-index: 3; }
+    .map-ctl button, .map-mover {
+        border: 1.5px solid rgba(255,255,255,.35); background: rgba(6,16,40,.6); color: #FFFFFF;
+        cursor: pointer; display: grid; place-items: center; font: 700 18px/1 var(--font-body);
+    }
+    .map-ctl button { width: 38px; height: 38px; border-radius: 50%; }
+    .map-ctl button:hover, .map-mover:hover { background: rgba(6,16,40,.85); }
+    .map-ctl button:focus-visible, .map-mover:focus-visible { outline: 2px solid var(--orange-main); outline-offset: 2px; }
+    .map-ctl svg { width: 18px; height: 18px; }
+    .map-mover {
+        position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%); z-index: 3;
+        display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 14px; border-radius: 17px;
+        font: 700 12px/1 var(--font-body); white-space: nowrap;
+    }
+    .map-mover svg { width: 16px; height: 16px; }
+    .map-mover[aria-pressed="true"] { background: var(--orange-main); border-color: #FFFFFF; }
+    canvas { cursor: grab; }
+    canvas:active { cursor: grabbing; }
+
+    .card-title .btn-borrar { margin-left: auto; width: 34px; height: 34px; }
+    .descargas { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+    @media (min-width: 540px) { .descargas { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+    .btn-cuadrado {
+        aspect-ratio: 1 / 0.82; min-height: 88px; border: 0; border-radius: 16px; cursor: pointer; color: #FFFFFF;
+        display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 10px;
+        transition: filter .15s, transform .05s;
+    }
+    .btn-cuadrado:hover { filter: brightness(1.08); }
+    .btn-cuadrado:active { transform: translateY(1px); }
+    .btn-cuadrado:focus-visible { outline: 2px solid var(--orange-main); outline-offset: 2px; }
+    .btn-cuadrado svg { width: 24px; height: 24px; }
+    .btn-cuadrado strong { font-family: var(--font-display); font-size: 1.05rem; letter-spacing: .04em; line-height: 1; }
+    .btn-cuadrado small { font-size: .68rem; font-weight: 600; opacity: .85; text-align: center; line-height: 1.1; }
+    .btn-borrar, .btn-trash {
+        display: grid; place-items: center; cursor: pointer;
+        background: var(--danger-bg); color: var(--danger-text); border: 0;
+    }
+    .btn-borrar { flex: none; width: 40px; height: 40px; border-radius: 50%; }
+    .btn-trash { width: 100%; height: 34px; border-radius: 10px; margin-top: 4px; }
+    .btn-trash.hidden { display: none; }
+    .btn-borrar:hover, .btn-trash:hover { filter: brightness(.95); }
+    .btn-borrar:focus-visible, .btn-trash:focus-visible { outline: 2px solid var(--orange-main); outline-offset: 2px; }
+    .btn-borrar svg, .btn-trash svg { width: 18px; height: 18px; }
+
+    .team-title { overflow-wrap: anywhere; }
+    .header > div:not(.team-wrap) { min-width: 0; }
+    .header-botones { margin-left: auto; display: flex; gap: 8px; flex: none; }
+    .header-botones .theme-btn { margin-left: 0; }
+
+    /* Ajustes (configuración del barco) */
+    body.en-ajustes > .card:not(#seccionAjustes) { display: none; }
+    #seccionAjustes { display: none; }
+    body.en-ajustes #seccionAjustes { display: block; }
+    .ajuste-bloque { margin-bottom: 18px; }
+    .ajuste-etiqueta { display: block; font-size: .78rem; font-weight: 700; color: var(--text-gray); text-transform: uppercase; letter-spacing: .08em; margin-bottom: 8px; }
+    .ajuste-bloque input[type=text] { width: 100%; font-size: 1.05rem; font-weight: 600; }
+    .colores { display: flex; flex-wrap: wrap; gap: 10px; }
+    .color-sw {
+        width: 42px; height: 42px; border-radius: 12px; cursor: pointer; padding: 0;
+        border: 3px solid var(--card-bg); box-shadow: 0 0 0 1.5px var(--border-color);
+        display: grid; place-items: center; color: #FFFFFF; position: relative; overflow: hidden;
+    }
+    .color-sw svg { width: 20px; height: 20px; opacity: 0; }
+    .color-sw[aria-pressed="true"] { box-shadow: 0 0 0 3px var(--text-dark); }
+    .color-sw[aria-pressed="true"] svg { opacity: 1; filter: drop-shadow(0 0 2px rgba(0,0,0,.6)); }
+    .color-sw:focus-visible { outline: 2px solid var(--orange-main); outline-offset: 3px; }
+    .color-sw.otro { background: conic-gradient(#EF4444, #F59E0B, #22C55E, #06B6D4, #6366F1, #EC4899, #EF4444); }
+    .color-sw.otro input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; border: 0; padding: 0; }
+    .ajustes-vista {
+        display: flex; align-items: center; gap: 12px; padding: 12px; border-radius: 14px;
+        background: linear-gradient(135deg, var(--blue-deep) 0%, var(--blue-dark) 60%, var(--grad-end) 100%);
+        border-bottom: 4px solid var(--orange-main); margin-bottom: 18px;
+    }
+    .ajustes-vista .team-title { font-size: 1.3rem; }
+    .btn-cerrar-ajustes {
+        width: 100%; height: 46px; border: 0; border-radius: 14px; cursor: pointer; color: #FFFFFF;
+        background: var(--blue-dark); font: 700 .95rem var(--font-display); letter-spacing: .04em;
+    }
+    .btn-cerrar-ajustes:hover { filter: brightness(1.1); }
+    .btn-cerrar-ajustes:focus-visible { outline: 2px solid var(--orange-main); outline-offset: 2px; }
+    .btn-restaurar {
+        display: block; margin: 12px auto 0; background: none; border: 0; cursor: pointer;
+        color: var(--text-gray); font-size: .82rem; text-decoration: underline; padding: 4px 8px;
+    }
+
+    .hidden { display: none; }
+</style>
+</head>
+<body>
+
+<div class="header">
+    <svg width="46" height="46" viewBox="0 0 48 48" aria-hidden="true">
+        <path d="M23 6 L23 34 L6 34 Z" fill="#FFFFFF"/>
+        <path d="M26 12 L26 34 L40 34 Z" style="fill:var(--orange-main)"/>
+        <path d="M5 38 Q24 44 43 38 L40 42 Q24 47 8 42 Z" style="fill:color-mix(in srgb, var(--blue-dark) 45%, #FFFFFF)"/>
+    </svg>
+    <div>
+        <div class="team-title" id="tituloBarco">Ildemar <span>IV</span></div>
+        <div class="team-subtitle">Sailing Team · Campo de regatas</div>
+    </div>
+    <div class="header-botones">
+        <button type="button" class="theme-btn" id="btnAjustes" onclick="abrirAjustes()" aria-label="Configuración del barco" title="Configuración">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.01a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+        </button>
+        <button type="button" class="theme-btn" id="btnTema" onclick="alternarTema()" aria-label="Cambiar entre modo día y modo noche" title="Modo noche"></button>
+    </div>
+</div>
+
+<!-- AJUSTES: configuración del barco -->
+<div class="card" id="seccionAjustes">
+    <div class="card-title">Configuración del barco</div>
+    <div class="ajustes-vista" aria-hidden="true">
+        <svg width="38" height="38" viewBox="0 0 48 48"><path d="M23 6 L23 34 L6 34 Z" fill="#FFFFFF"/><path d="M26 12 L26 34 L40 34 Z" style="fill:var(--orange-main)"/><path d="M5 38 Q24 44 43 38 L40 42 Q24 47 8 42 Z" style="fill:color-mix(in srgb, var(--blue-dark) 45%, #FFFFFF)"/></svg>
+        <div class="team-title" id="tituloVistaPrevia">Ildemar <span>IV</span></div>
+    </div>
+    <div class="ajuste-bloque">
+        <label class="ajuste-etiqueta" for="ajNombre">Nombre del barco</label>
+        <input type="text" id="ajNombre" maxlength="28" autocomplete="off" placeholder="Nombre del barco" oninput="alCambiarNombreBarco()">
+    </div>
+    <div class="ajuste-bloque">
+        <span class="ajuste-etiqueta">Color principal</span>
+        <div class="colores" id="coloresPrimario" role="group" aria-label="Color principal"></div>
+    </div>
+    <div class="ajuste-bloque">
+        <span class="ajuste-etiqueta">Color secundario</span>
+        <div class="colores" id="coloresSecundario" role="group" aria-label="Color secundario"></div>
+    </div>
+    <button type="button" class="btn-cerrar-ajustes" onclick="cerrarAjustes()">Guardar y volver</button>
+    <button type="button" class="btn-restaurar" onclick="restaurarMarca()">Restaurar valores iniciales</button>
+</div>
+
+<!-- MAPA Y EXPORTACIÓN -->
+<div class="card" id="seccionGrafico">
+    <div class="card-title" id="tituloGrafico">Campo de regatas
+        <button type="button" class="btn-borrar" id="btnBorrar" onclick="borrarDatos()" aria-label="Borrar todos los datos guardados" title="Borrar todos los datos guardados en este dispositivo">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14M10 11v6M14 11v6"/></svg>
+        </button>
+    </div>
+    <div class="canvas-container" id="contenedorCanvas">
+        <canvas id="canvasCampo"></canvas>
+        <button type="button" class="map-mover" id="btnMover" aria-pressed="false" onclick="alternarMover()" title="Activa para mover el mapa con el dedo y pellizcar para hacer zoom">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v18M3 12h18M12 3l-3 3M12 3l3 3M12 21l-3-3M12 21l3-3M3 12l3-3M3 12l3 3M21 12l-3-3M21 12l-3 3"/></svg>
+            <span id="txtMover">Mover mapa</span>
+        </button>
+        <div class="map-ctl">
+            <button type="button" onclick="zoomMapa(1.4)" aria-label="Acercar" title="Acercar">+</button>
+            <button type="button" onclick="zoomMapa(1/1.4)" aria-label="Alejar" title="Alejar">−</button>
+            <button type="button" onclick="recentrarMapa()" aria-label="Recentrar el mapa" title="Recentrar">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg>
+            </button>
+        </div>
+    </div>
+    <div class="legend">
+        <span><i class="pc"></i>Pin y Comité</span>
+        <span><i style="background:var(--orange-main)"></i>Balizas y puertas</span>
+        <span><i class="line"></i>Recorrido</span>
+    </div>
+</div>
+
+<!-- 1. CONDICIONES DE VIENTO -->
+<div class="card">
+    <div class="card-title"><span class="step">1</span>Condiciones de viento</div>
+    <div class="tile-grid">
+        <label class="tile" for="ejeViento">
+            <span class="tile-label">Eje del viento</span>
+            <span class="tile-row"><input type="text" inputmode="decimal" autocomplete="off" id="ejeViento" value="" placeholder="45" oninput="alCambiarViento()"><span class="unit">°</span></span>
+        </label>
+        <label class="tile" for="intensidadViento">
+            <span class="tile-label">Intensidad del viento</span>
+            <span class="tile-row"><input type="text" inputmode="decimal" autocomplete="off" id="intensidadViento" value="" placeholder="12" oninput="actualizarLaylines()"><span class="unit">kts</span></span>
+        </label>
+    </div>
+</div>
+
+<!-- 2. TIPO DE REGATA -->
+<div class="card">
+    <div class="card-title"><span class="step">2</span>Tipo de regata</div>
+    <input type="hidden" id="raceType" value="bastones">
+    <div class="type-grid" role="radiogroup" aria-label="Tipo de regata">
+        <button type="button" class="type-tile active" role="radio" aria-checked="true" data-tipo="bastones" onclick="elegirTipo('bastones')">
+            <svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M16 9V23" stroke-dasharray="3 3"/><circle cx="16" cy="6" r="3" fill="currentColor"/><circle cx="16" cy="26" r="3" fill="currentColor"/></svg>
+            Bastones
+        </button>
+        <button type="button" class="type-tile" role="radio" aria-checked="false" data-tipo="triangulo" onclick="elegirTipo('triangulo')">
+            <svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 6 L27 25 H5 Z" stroke-dasharray="3 3"/><circle cx="16" cy="6" r="3" fill="currentColor"/><circle cx="27" cy="25" r="3" fill="currentColor"/><circle cx="5" cy="25" r="3" fill="currentColor"/></svg>
+            Triángulo
+        </button>
+        <button type="button" class="type-tile" role="radio" aria-checked="false" data-tipo="triangulo_olimpico" onclick="elegirTipo('triangulo_olimpico')">
+            <svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 6 L27 25 H5 Z M16 6 V25" stroke-dasharray="3 3"/><circle cx="16" cy="6" r="3" fill="currentColor"/><circle cx="27" cy="25" r="3" fill="currentColor"/><circle cx="5" cy="25" r="3" fill="currentColor"/></svg>
+            Triángulo olímpico
+        </button>
+        <button type="button" class="type-tile" role="radio" aria-checked="false" data-tipo="costera" onclick="elegirTipo('costera')">
+            <svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 25 C12 25 10 14 16 14 C22 14 20 8 26 7" stroke-dasharray="3 3"/><circle cx="6" cy="25" r="3" fill="currentColor"/><circle cx="26" cy="7" r="3" fill="currentColor"/></svg>
+            Costera
+        </button>
+    </div>
+</div>
+
+<!-- 3. REGISTRO DE SALIDA (PIN Y COMITÉ) -->
+<div class="card" id="seccionSalida">
+    <div class="card-title"><span class="step">3</span>Línea de salida (Pin y Comité)</div>
+
+    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 10px;">
+        <div>
+            <button class="btn btn-blue" onclick="marcarGPS('pin')">📍 GPS Pin</button>
+            <div id="pinInfo" class="coords-info">Sin registrar</div>
+            <button id="btnDelPin" class="btn-trash hidden" onclick="eliminarGPS('pin')" aria-label="Eliminar el Pin" title="Eliminar el Pin"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14M10 11v6M14 11v6"/></svg></button>
+        </div>
+        <div>
+            <button class="btn btn-blue" onclick="marcarGPS('comite')">📍 GPS Comité</button>
+            <div id="comiteInfo" class="coords-info">Sin registrar</div>
+            <button id="btnDelComite" class="btn-trash hidden" onclick="eliminarGPS('comite')" aria-label="Eliminar el Comité" title="Eliminar el Comité"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14M10 11v6M14 11v6"/></svg></button>
+        </div>
+    </div>
+
+    <div style="font-size: .75rem; font-weight: 700; color: var(--text-gray); text-align: center; margin: 6px 0;">O introducir a mano (Grados y Minutos .000):</div>
+
+    <div class="sub-config">
+        <label style="font-weight:700; color: var(--title);">Pin Manual:</label>
+        <div style="margin-bottom: 4px;"><label style="font-size:.7rem; color:var(--text-gray);">Latitud (º, ' .000):</label>
+            <div class="dm-grid">
+                <input type="text" inputmode="decimal" autocomplete="off" id="pinLatDeg" placeholder="º" oninput="actualizarManual('pin')">
+                <input type="text" inputmode="decimal" autocomplete="off" id="pinLatMin" placeholder="'" oninput="actualizarManual('pin')">
+                <select id="pinLatHem" onchange="actualizarManual('pin')"><option value="N">N</option><option value="S">S</option></select>
+            </div>
+        </div>
+        <div><label style="font-size:.7rem; color:var(--text-gray);">Longitud (º, ' .000):</label>
+            <div class="dm-grid">
+                <input type="text" inputmode="decimal" autocomplete="off" id="pinLonDeg" placeholder="º" oninput="actualizarManual('pin')">
+                <input type="text" inputmode="decimal" autocomplete="off" id="pinLonMin" placeholder="'" oninput="actualizarManual('pin')">
+                <select id="pinLonHem" onchange="actualizarManual('pin')"><option value="W">W</option><option value="E">E</option></select>
+            </div>
+        </div>
+    </div>
+
+    <div class="sub-config">
+        <label style="font-weight:700; color: var(--title);">Comité Manual:</label>
+        <div style="margin-bottom: 4px;"><label style="font-size:.7rem; color:var(--text-gray);">Latitud (º, ' .000):</label>
+            <div class="dm-grid">
+                <input type="text" inputmode="decimal" autocomplete="off" id="comiteLatDeg" placeholder="º" oninput="actualizarManual('comite')">
+                <input type="text" inputmode="decimal" autocomplete="off" id="comiteLatMin" placeholder="'" oninput="actualizarManual('comite')">
+                <select id="comiteLatHem" onchange="actualizarManual('comite')"><option value="N">N</option><option value="S">S</option></select>
+            </div>
+        </div>
+        <div><label style="font-size:.7rem; color:var(--text-gray);">Longitud (º, ' .000):</label>
+            <div class="dm-grid">
+                <input type="text" inputmode="decimal" autocomplete="off" id="comiteLonDeg" placeholder="º" oninput="actualizarManual('comite')">
+                <input type="text" inputmode="decimal" autocomplete="off" id="comiteLonMin" placeholder="'" oninput="actualizarManual('comite')">
+                <select id="comiteLonHem" onchange="actualizarManual('comite')"><option value="W">W</option><option value="E">E</option></select>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- 4. PARÁMETROS Y CÁLCULOS -->
+<div class="card">
+    <div class="card-title"><span class="step">4</span>Configuración y cálculos</div>
+
+    <div id="parametrosGenerales">
+        <div class="tile-grid" id="gridParametros">
+            <label class="tile" for="distanciaBarlo" id="tileDistancia">
+                <span class="tile-label">Distancia</span>
+                <span class="tile-row"><input type="text" inputmode="decimal" autocomplete="off" id="distanciaBarlo" value="" placeholder="1,0" oninput="actualizarDibujo()"><span class="unit">NM</span></span>
+            </label>
+            <label class="tile tile-switch hidden" for="checkCosteraOffset" id="tileDesmarque" title="Rumbo y distancia desde el Comité">
+                <span class="tile-label">Baliza de desmarque</span>
+                <input type="checkbox" class="switch" id="checkCosteraOffset" onchange="toggleCosteraOffset()">
+            </label>
+            <label class="tile hidden" for="costeraOffsetDist" id="tileDesmDist">
+                <span class="tile-label">Distancia</span>
+                <span class="tile-row"><input type="text" inputmode="decimal" autocomplete="off" id="costeraOffsetDist" value="" placeholder="1,0" oninput="actualizarDibujo()"><span class="unit">NM</span></span>
+            </label>
+            <label class="tile hidden" for="costeraOffsetRumbo" id="tileDesmRumbo">
+                <span class="tile-label">Rumbo</span>
+                <span class="tile-row"><input type="text" inputmode="decimal" autocomplete="off" id="costeraOffsetRumbo" value="" placeholder="45" oninput="actualizarDibujo()"><span class="unit">°</span></span>
+            </label>
+            <label class="tile" for="numMangas" id="tileMangas">
+                <span class="tile-label">Mangas</span>
+                <span class="tile-row"><input type="text" inputmode="numeric" autocomplete="off" id="numMangas" value="" placeholder="2" oninput="actualizarDibujo()"></span>
+            </label>
+        </div>
+    </div>
+
+    <!-- BASTONES -->
+    <div id="opcionesBastones">
+
+        <label class="switch-row" for="checkOffset">
+            <span class="switch-text">Baliza de offset<small>Junto a la baliza de barlovento</small></span>
+            <input type="checkbox" class="switch" id="checkOffset" onchange="toggleOffset()">
+        </label>
+        <div id="bloqueOffset" class="sub-config hidden">
+            <div id="configOffsetManual" class="tile-grid">
+                <label class="tile" for="offsetDist">
+                    <span class="tile-label">Distancia</span>
+                    <span class="tile-row"><input type="text" inputmode="decimal" autocomplete="off" id="offsetDist" value="0.1" oninput="actualizarDibujo()"><span class="unit">NM</span></span>
+                </label>
+                <label class="tile" for="offsetAng">
+                    <span class="tile-label">Ángulo relativo</span>
+                    <span class="tile-row"><input type="text" inputmode="decimal" autocomplete="off" id="offsetAng" value="90" oninput="actualizarDibujo()"><span class="unit">°</span></span>
+                </label>
+            </div>
+        </div>
+
+        <label class="switch-row" for="checkPuertas">
+            <span class="switch-text">Puertas en sotavento<small>Dos balizas en lugar del pin</small></span>
+            <input type="checkbox" class="switch" id="checkPuertas" onchange="togglePuertas()">
+        </label>
+        <div id="bloquePuertas" class="sub-config hidden">
+            <div id="configPuertasManual" class="tile-grid">
+                <label class="tile" for="puertasDistLinea">
+                    <span class="tile-label">A la línea</span>
+                    <span class="tile-row"><input type="text" inputmode="decimal" autocomplete="off" id="puertasDistLinea" value="0.2" oninput="actualizarDibujo()"><span class="unit">NM</span></span>
+                </label>
+                <label class="tile" for="puertasAncho">
+                    <span class="tile-label">Ancho total</span>
+                    <span class="tile-row"><input type="text" inputmode="decimal" autocomplete="off" id="puertasAncho" value="50" oninput="actualizarDibujo()"><span class="unit">m</span></span>
+                </label>
+            </div>
+        </div>
+    </div>
+
+    <!-- COSTERA -->
+    <div id="opcionesCostera" class="hidden">
+        <hr style="border: 0; border-top: 1px solid var(--border-color); margin: 14px 0;">
+
+        <label style="font-weight: 700; color: var(--title); margin-bottom: 6px;">Waypoints de la ruta costera:</label>
+        <div id="listaWaypointsContainer"></div>
+        <button class="btn btn-success" onclick="agregarWaypointCostero()">+ Añadir Waypoint</button>
+    </div>
+</div>
+
+<!-- 5. LAYLINES TEÓRICOS -->
+<div class="card" id="seccionLaylines">
+    <div class="card-title"><span class="step">5</span>Laylines teóricos</div>
+    <div class="orc-box">
+        <div class="orc-info">
+            <span class="tile-label">Certificado ORC</span>
+            <div class="orc-estado" id="orcEstado">Sin archivo cargado</div>
+        </div>
+        <div class="orc-botones">
+            <button type="button" class="orc-icono" id="btnOrcCargar" title="Cargar certificado" aria-label="Cargar certificado ORC" onclick="document.getElementById('orcArchivo').click()">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V4M7 9l5-5 5 5M4 20h16"/></svg>
+            </button>
+            <button type="button" class="orc-icono orc-borrar" id="btnOrcEliminar" title="Eliminar certificado" aria-label="Eliminar certificado ORC" onclick="eliminarOrc()" disabled>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14M10 11v5M14 11v5"/></svg>
+            </button>
+        </div>
+        <input type="file" id="orcArchivo" hidden onchange="cargarOrc(this.files[0]); this.value='';">
+    </div>
+    <p class="orc-msg" id="orcMensaje"></p>
+    <div class="laylines" aria-label="Laylines teóricos">
+        <svg viewBox="0 0 100 100" aria-hidden="true">
+            <circle cx="50" cy="50" r="38" fill="none" stroke="var(--border-color)" stroke-width="1" stroke-dasharray="2 2"/>
+            <path d="M50 50 L50 14 M50 50 L81 32 M50 50 L19 32 M50 50 L81 68 M50 50 L19 68 M50 50 L50 86" stroke="var(--border-color)" stroke-width=".7" fill="none"/>
+            <circle cx="50" cy="50" r="2.2" fill="var(--orange-main)"/>
+        </svg>
+        <div class="layline-tile principal" style="left:50%;top:13%"><span class="tile-label">Rumbo</span><span class="layline-valor" id="llRumbo">—</span></div>
+        <div class="layline-tile" style="left:83%;top:31%"><span class="tile-label">Ceñida estribor</span><span class="layline-valor" id="llCenidaEst">—</span></div>
+        <div class="layline-tile" style="left:83%;top:69%"><span class="tile-label">Largo estribor</span><span class="layline-valor" id="llLargoEst">—</span></div>
+        <div class="layline-tile" style="left:50%;top:87%"><span class="tile-label">Popa redonda</span><span class="layline-valor" id="llPopa">—</span></div>
+        <div class="layline-tile" style="left:17%;top:69%"><span class="tile-label">Largo babor</span><span class="layline-valor" id="llLargoBab">—</span></div>
+        <div class="layline-tile" style="left:17%;top:31%"><span class="tile-label">Ceñida babor</span><span class="layline-valor" id="llCenidaBab">—</span></div>
+    </div>
+</div>
+
+<div class="card">
+    <div class="card-title"><span class="step">6</span>Descarga archivo waypoints</div>
+    <div class="descargas">
+        <button type="button" class="btn-cuadrado btn-gpx" onclick="exportarGPX()">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M7 11l5 5 5-5M4 20h16"/></svg>
+            <strong>GPX</strong>
+            <small>Orca / Plotter</small>
+        </button>
+        <button type="button" class="btn-cuadrado btn-csv" onclick="exportarCSV()">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M7 11l5 5 5-5M4 20h16"/></svg>
+            <strong>CSV</strong>
+            <small>Ver coordenadas</small>
+        </button>
+    </div>
+</div>
+
+<script>
+    // Lee decimales con punto o con coma ("0,5" y "0.5" valen igual).
+    function num(v) {
+        return parseFloat(String(v == null ? '' : v).trim().replace(',', '.'));
+    }
+    // En los campos decimales solo se aceptan cifras, punto, coma y signo menos.
+    document.addEventListener('input', (e) => {
+        const t = e.target;
+        if (t && t.matches && t.matches('input[inputmode="decimal"]')) {
+            const limpio = t.value.replace(/[^0-9.,\-]/g, '');
+            if (limpio !== t.value) t.value = limpio;
+        }
+    }, true);
+
+    let puntosGPS = { comite: null, pin: null };
+    let waypointsCosteros = [];
+
+    const canvas = document.getElementById('canvasCampo');
+    const ctx = canvas.getContext('2d');
+    let W = 0, H = 0;
+
+    function esc(s) {
+        return String(s).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+    }
+
+    /* ---------- Modo noche ---------- */
+    /* ---------- Marca del barco: nombre y colores ---------- */
+    const CLAVE_MARCA = 'ildemar-marca';
+    const PALETA_PRIMARIO = ['#12306E', '#0E5E6F', '#0F4C3A', '#7A1530', '#4C1D95', '#1F2937', '#9A3412', '#1E40AF'];
+    const PALETA_SECUNDARIO = ['#F97316', '#F59E0B', '#EF4444', '#EC4899', '#84CC16', '#06B6D4', '#A855F7', '#FFFFFF'];
+    const ICONO_OK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg>';
+
+    function nombreEnTitulo(nombre) {
+        const palabras = nombre.trim().split(/\s+/);
+        if (palabras.length < 2) return esc(nombre);
+        const ultima = palabras.pop();
+        return esc(palabras.join(' ')) + ' <span>' + esc(ultima) + '</span>';
+    }
+    function pintarMarca() {
+        const html = nombreEnTitulo(MARCA.nombre);
+        document.getElementById('tituloBarco').innerHTML = html;
+        document.getElementById('tituloVistaPrevia').innerHTML = html;
+        document.title = MARCA.nombre.toUpperCase() + ' Regatas Valencia';
+        const hex = (h) => String(h).toUpperCase();
+        const swatches = (id, paleta, clave) => {
+            const cont = document.getElementById(id);
+            const actual = hex(MARCA[clave]);
+            const enPaleta = paleta.includes(actual);
+            cont.innerHTML = paleta.map(c =>
+                '<button type="button" class="color-sw" style="background:' + c + '" aria-pressed="' + (hex(c) === actual) + '" aria-label="Color ' + c + '" onclick="elegirColor(\'' + clave + '\',\'' + c + '\')">' + ICONO_OK + '</button>'
+            ).join('') +
+            '<label class="color-sw otro" aria-label="Otro color" title="Otro color"' + (enPaleta ? '' : ' style="background:' + actual + '"') + '>' + (enPaleta ? '' : ICONO_OK) +
+            '<input type="color" value="' + actual.toLowerCase() + '" oninput="elegirColor(\'' + clave + '\', this.value, true)"></label>';
+            if (!enPaleta) { const o = cont.querySelector('.otro'); o.style.background = actual; o.setAttribute('aria-pressed', 'true'); }
+        };
+        swatches('coloresPrimario', PALETA_PRIMARIO, 'primario');
+        swatches('coloresSecundario', PALETA_SECUNDARIO, 'secundario');
+    }
+    function guardarMarca() {
+        try { localStorage.setItem(CLAVE_MARCA, JSON.stringify(MARCA)); } catch (e) {}
+    }
+    function aplicarMarcaCompleta(repintarSelector) {
+        aplicarMarcaCss();
+        AZUL = MARCA.primario; AZUL_PROF = escalaColor(AZUL, 0.75); AZUL_CLARO = escalaColor(AZUL, 1.4); NARANJA = MARCA.secundario;
+        const html = nombreEnTitulo(MARCA.nombre);
+        document.getElementById('tituloBarco').innerHTML = html;
+        document.getElementById('tituloVistaPrevia').innerHTML = html;
+        document.title = MARCA.nombre.toUpperCase() + ' Regatas Valencia';
+        if (repintarSelector) pintarMarca();
+        guardarMarca();
+    }
+    function alCambiarNombreBarco() {
+        const v = document.getElementById('ajNombre').value.trim();
+        MARCA.nombre = v || MARCA_DEFECTO.nombre;
+        aplicarMarcaCompleta(false);
+    }
+    function elegirColor(clave, valor, desdeSelector) {
+        MARCA[clave] = String(valor).toUpperCase();
+        aplicarMarcaCompleta(!desdeSelector);
+        if (desdeSelector) {
+            // sin reconstruir el selector para no cerrar el cuadro de color; solo marcar los demás como no elegidos
+            const cont = document.getElementById(clave === 'primario' ? 'coloresPrimario' : 'coloresSecundario');
+            cont.querySelectorAll('.color-sw:not(.otro)').forEach(b => b.setAttribute('aria-pressed', 'false'));
+            const o = cont.querySelector('.otro');
+            o.style.background = MARCA[clave]; o.setAttribute('aria-pressed', 'true');
+        }
+    }
+    function restaurarMarca() {
+        Object.assign(MARCA, MARCA_DEFECTO);
+        document.getElementById('ajNombre').value = MARCA.nombre;
+        aplicarMarcaCompleta(true);
+    }
+    function abrirAjustes() {
+        document.getElementById('ajNombre').value = MARCA.nombre;
+        pintarMarca();
+        document.body.classList.add('en-ajustes');
+        window.scrollTo(0, 0);
+    }
+    function cerrarAjustes() {
+        if (!document.getElementById('ajNombre').value.trim()) { MARCA.nombre = MARCA_DEFECTO.nombre; aplicarMarcaCompleta(false); }
+        document.body.classList.remove('en-ajustes');
+        window.scrollTo(0, 0);
+        if (typeof actualizarDibujo === 'function') actualizarDibujo();
+    }
+    pintarMarca();
+    document.getElementById('tituloBarco').innerHTML = nombreEnTitulo(MARCA.nombre);
+
+    const CLAVE_TEMA = 'ildemar-tema';
+    const ICONO_LUNA = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>';
+    const ICONO_SOL = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>';
+
+    function esOscuro() {
+        const t = document.documentElement.getAttribute('data-theme');
+        if (t) return t === 'dark';
+        return !!(window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+    }
+    function pintarBotonTema() {
+        const b = document.getElementById('btnTema');
+        b.innerHTML = esOscuro() ? ICONO_SOL : ICONO_LUNA;
+        b.title = esOscuro() ? 'Modo día' : 'Modo noche';
+    }
+    function alternarTema() {
+        const nuevo = esOscuro() ? 'light' : 'dark';
+        document.documentElement.setAttribute('data-theme', nuevo);
+        try { localStorage.setItem(CLAVE_TEMA, nuevo); } catch (e) {}
+        pintarBotonTema();
+        actualizarDibujo();
+    }
+    try {
+        const guardado = localStorage.getItem(CLAVE_TEMA);
+        if (guardado === 'dark' || guardado === 'light') document.documentElement.setAttribute('data-theme', guardado);
+    } catch (e) {}
+    pintarBotonTema();
+    if (window.matchMedia) {
+        const mq = window.matchMedia('(prefers-color-scheme: dark)');
+        const alCambiar = () => { pintarBotonTema(); actualizarDibujo(); };
+        if (mq.addEventListener) mq.addEventListener('change', alCambiar);
+    }
+
+    /* ---------- Zoom y arrastre del mapa ---------- */
+    let vista = { x: 0, y: 0, z: 1 };   // desplazamiento en píxeles y zoom sobre el encuadre automático
+    let moverActivo = false;
+    let moviendoMapa = false;
+    const punteros = new Map();
+
+    function redibujarVista() {
+        moviendoMapa = true;
+        try { actualizarDibujo(); } finally { moviendoMapa = false; }
+    }
+    function zoomMapa(f, cx, cy) {
+        if (cx === undefined) { cx = W / 2; cy = H / 2; }
+        const z2 = Math.min(30, Math.max(0.25, vista.z * f));
+        const r = z2 / vista.z;
+        vista.x = (cx - W / 2) - (cx - W / 2 - vista.x) * r;
+        vista.y = (cy - H / 2) - (cy - H / 2 - vista.y) * r;
+        vista.z = z2;
+        redibujarVista();
+    }
+    function recentrarMapa() {
+        vista = { x: 0, y: 0, z: 1 };
+        redibujarVista();
+    }
+    function alternarMover() {
+        moverActivo = !moverActivo;
+        const b = document.getElementById('btnMover');
+        b.setAttribute('aria-pressed', moverActivo ? 'true' : 'false');
+        document.getElementById('txtMover').textContent = moverActivo ? 'Moviendo mapa' : 'Mover mapa';
+        canvas.style.touchAction = moverActivo ? 'none' : 'auto';
+    }
+    canvas.addEventListener('pointerdown', (e) => {
+        if (e.pointerType === 'touch' && !moverActivo) return;
+        try { canvas.setPointerCapture(e.pointerId); } catch (err) {}
+        punteros.set(e.pointerId, { x: e.offsetX, y: e.offsetY });
+    });
+    canvas.addEventListener('pointermove', (e) => {
+        const p = punteros.get(e.pointerId);
+        if (!p) return;
+        const nx = e.offsetX, ny = e.offsetY;
+        if (punteros.size === 1) {
+            vista.x += nx - p.x; vista.y += ny - p.y;
+            p.x = nx; p.y = ny;
+            redibujarVista();
+        } else if (punteros.size === 2) {
+            const [a, b] = [...punteros.values()];
+            const d1 = Math.hypot(a.x - b.x, a.y - b.y);
+            const m1x = (a.x + b.x) / 2, m1y = (a.y + b.y) / 2;
+            p.x = nx; p.y = ny;
+            const d2 = Math.hypot(a.x - b.x, a.y - b.y);
+            const m2x = (a.x + b.x) / 2, m2y = (a.y + b.y) / 2;
+            vista.x += m2x - m1x; vista.y += m2y - m1y;
+            if (d1 > 4) zoomMapa(d2 / d1, m2x, m2y); else redibujarVista();
+        }
+    });
+    ['pointerup', 'pointercancel', 'pointerleave'].forEach(ev => canvas.addEventListener(ev, (e) => { punteros.delete(e.pointerId); }));
+    canvas.addEventListener('wheel', (e) => {
+        if (!(e.ctrlKey || moverActivo)) return;
+        e.preventDefault();
+        zoomMapa(Math.exp(-e.deltaY * 0.002), e.offsetX, e.offsetY);
+    }, { passive: false });
+
+    /* ---------- Guardar en el dispositivo ---------- */
+    const CLAVE = 'ildemar-regatas-v2';
+    let noGuardar = false;
+    let temporizadorGuardado = null;
+
+    function capturarCampos() {
+        const campos = {}, checks = {};
+        document.querySelectorAll('input[id], select[id]').forEach(e => {
+            if (e.type === 'file') return;
+            if (e.type === 'checkbox') checks[e.id] = e.checked; else campos[e.id] = e.value;
+        });
+        return { campos, checks };
+    }
+    function aplicarCampos(s) {
+        Object.entries(s.campos || {}).forEach(([id, v]) => { const e = document.getElementById(id); if (e && typeof v === 'string') e.value = v; });
+        Object.entries(s.checks || {}).forEach(([id, v]) => { const e = document.getElementById(id); if (e) e.checked = !!v; });
+    }
+    function aplicarEstadoVisual() {
+        ventoPrevio = document.getElementById('ejeViento').value;
+        toggleOffset(); togglePuertas(); toggleCosteraOffset();
+        actualizarManual('pin'); actualizarManual('comite');
+        elegirTipo(document.getElementById('raceType').value || 'bastones');
+        actualizarLaylines();
+    }
+    const CAMPOS_INICIALES = capturarCampos();
+
+    function guardarEstado() {
+        if (noGuardar) return;
+        try {
+            const s = capturarCampos();
+            s.wps = waypointsCosteros;
+            localStorage.setItem(CLAVE, JSON.stringify(s));
+        } catch (e) {}
+    }
+    function programarGuardado() {
+        clearTimeout(temporizadorGuardado);
+        temporizadorGuardado = setTimeout(guardarEstado, 300);
+    }
+    // Hemisferios por defecto: N y W. Solo se aplican a los puntos sin coordenadas escritas,
+    // para no pisar las que ya has introducido (ni cambiar un punto al este a propósito).
+    function hemisferiosPorDefecto() {
+        ['pin', 'comite'].forEach(t => {
+            const vacio = ['LatDeg', 'LatMin', 'LonDeg', 'LonMin'].every(c => document.getElementById(t + c).value === '');
+            if (vacio) {
+                document.getElementById(t + 'LatHem').value = 'N';
+                document.getElementById(t + 'LonHem').value = 'W';
+            }
+        });
+        let cambio = false;
+        waypointsCosteros.forEach(w => {
+            if (w.latDeg === '' && w.latMin === '' && w.lonDeg === '' && w.lonMin === '') {
+                if (w.latHem !== 'N' || w.lonHem !== 'W') { w.latHem = 'N'; w.lonHem = 'W'; cambio = true; }
+            }
+        });
+        if (cambio) renderizarWaypointsCosteros();
+    }
+    function restaurarEstado() {
+        try {
+            const raw = localStorage.getItem(CLAVE);
+            if (!raw) return;
+            const s = JSON.parse(raw);
+            aplicarCampos(s);
+            if (Array.isArray(s.wps) && s.wps.length) {
+                waypointsCosteros = s.wps;
+                renderizarWaypointsCosteros();
+            }
+            aplicarEstadoVisual();
+        } catch (e) {}
+    }
+
+    // ===== Laylines teóricos: certificado ORC (polares) =====
+    // Se guarda aparte del resto de datos (clave propia): la papelera de la cabecera no lo borra.
+    const CLAVE_ORC = 'ildemar-orc-polares';
+    let datosOrc = null; // { nombre, ref, barco, valido, winds[], beat[], gybe[] }
+
+    function numerosDe(txt) {
+        return (txt.match(/-?\d+(?:[.,]\d+)?/g) || []).map(n => parseFloat(n.replace(',', '.')));
+    }
+    // Extrae del texto del certificado la tabla "Rated boat velocities": velocidades de viento,
+    // Beat Angles y Gybe Angles.
+    function extraerPolares(texto) {
+        const t = texto.replace(/\u00a0/g, ' ').replace(/\s+/g, ' ');
+        const iBeat = t.search(/Beat\s+Angles/i);
+        if (iBeat < 0) throw new Error('No se encuentra la fila "Beat Angles". ¿Es el certificado ORC?');
+        const resto = t.slice(iBeat);
+        const mBeat = /Beat\s+Angles([^A-Za-z]*)/i.exec(resto);
+        const mGybe = /Gybe\s+Angles([^A-Za-z]*)/i.exec(resto);
+        if (!mGybe) throw new Error('No se encuentra la fila "Gybe Angles".');
+        // Velocidades: la última cabecera "Wind Velocity" anterior a Beat Angles.
+        const antes = t.slice(0, iBeat);
+        const idx = [...antes.matchAll(/Wind\s+Velocity/gi)].pop();
+        if (!idx) throw new Error('No se encuentra la cabecera "Wind Velocity".');
+        const mW = /^Wind\s+Velocity((?:\s*\d+(?:[.,]\d+)?\s*(?:kts|kt|kn)?)+)/i.exec(antes.slice(idx.index));
+        const winds = mW ? numerosDe(mW[1]) : [];
+        const beat = numerosDe(mBeat[1]);
+        const gybe = numerosDe(mGybe[1]);
+        if (winds.length < 2 || beat.length !== winds.length || gybe.length !== winds.length)
+            throw new Error('Las filas de la tabla no tienen el mismo número de columnas.');
+        const ref = (/ORC\s+Ref\s+(\w+)/i.exec(t) || [])[1] || '';
+        const barco = (/Certificate\s+for\s+(.{1,40}?)\s+(?:International|Rated|Wind|ESP|\d{4}|[A-Z]{3}-)/i.exec(t) || [])[1] || '';
+        const valido = (/Valid\s+until\s+([\d/]+)/i.exec(t) || [])[1] || '';
+        const vela = ((/International\s+Certificate\s+\d{4}\s+.{1,40}?\s([A-Z]{2,3}[\s-]\d{1,6})\b/.exec(t) || [])[1] || (/\b([A-Z]{2,3}-\d{1,6})\b/.exec(t) || [])[1] || '').replace(/\s+/g, '-');
+        return { winds, beat, gybe, ref, barco, valido, vela };
+    }
+    // Archivos .mht / .mhtml (página web guardada): contenido MIME con las partes codificadas.
+    function bytesATexto(bytes, cs) {
+        try { return new TextDecoder(cs).decode(bytes); } catch (e) { return new TextDecoder('utf-8').decode(bytes); }
+    }
+    function decodificarParteMht(c, enc, cs) {
+        if (enc === 'base64') {
+            const bin = atob(c.replace(/\s+/g, ''));
+            return bytesATexto(Uint8Array.from(bin, ch => ch.charCodeAt(0)), cs);
+        }
+        if (enc === 'quoted-printable') {
+            const q = c.replace(/=\r?\n/g, '');
+            const bytes = [];
+            for (let i = 0; i < q.length; i++) {
+                if (q[i] === '=' && /^[0-9A-Fa-f]{2}$/.test(q.substr(i + 1, 2))) { bytes.push(parseInt(q.substr(i + 1, 2), 16)); i += 2; }
+                else if (q.charCodeAt(i) < 128) bytes.push(q.charCodeAt(i));
+                else new TextEncoder().encode(q[i]).forEach(b => bytes.push(b));
+            }
+            return bytesATexto(Uint8Array.from(bytes), cs);
+        }
+        return c;
+    }
+    function htmlDeMht(raw) {
+        const mb = /boundary="?([^"\r\n;]+)"?/i.exec(raw.slice(0, 5000));
+        if (!mb) return raw;
+        let out = '';
+        raw.split('--' + mb[1]).forEach(parte => {
+            const corte = parte.search(/\r?\n\r?\n/);
+            if (corte < 0) return;
+            const cab = parte.slice(0, corte);
+            if (!/Content-Type:\s*text\/html/i.test(cab)) return;
+            const enc = ((/Content-Transfer-Encoding:\s*(\S+)/i.exec(cab) || [])[1] || '').toLowerCase();
+            const cs = (/charset="?([\w-]+)"?/i.exec(cab) || [])[1] || 'utf-8';
+            out += decodificarParteMht(parte.slice(corte).replace(/^\s+/, ''), enc, cs) + '\n';
+        });
+        return out || raw;
+    }
+    function textoDeHtml(html) {
+        const h = html.replace(/<(script|style)[\s\S]*?<\/\1>/gi, ' ')
+                      .replace(/<\/t[dh]>/gi, '\t').replace(/<\/(tr|p|div|li|h\d)>|<br\s*\/?>/gi, '\n')
+                      .replace(/<[^>]+>/g, ' ');
+        const ta = document.createElement('textarea');
+        ta.innerHTML = h;
+        return ta.value;
+    }
+    function cargarPdfJs() {
+        if (window.pdfjsLib) return Promise.resolve(window.pdfjsLib);
+        return new Promise((resolve, reject) => {
+            const sc = document.createElement('script');
+            sc.src = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js';
+            sc.onload = () => {
+                window.pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+                resolve(window.pdfjsLib);
+            };
+            sc.onerror = () => reject(new Error('No se pudo cargar el lector de PDF (hace falta conexión). Guarda el certificado como página web (.html) o texto.'));
+            document.head.appendChild(sc);
+        });
+    }
+    async function textoDePdf(buffer) {
+        const lib = await cargarPdfJs();
+        const pdf = await lib.getDocument({ data: buffer }).promise;
+        let out = '';
+        for (let i = 1; i <= pdf.numPages; i++) {
+            const pag = await pdf.getPage(i);
+            const c = await pag.getTextContent();
+            out += c.items.map(it => it.str).join(' ') + '\n';
+            if (/Beat\s+Angles/i.test(out) && /Gybe\s+Angles/i.test(out)) break;
+        }
+        return out;
+    }
+    function mensajeOrc(txt, error) {
+        const m = document.getElementById('orcMensaje');
+        m.textContent = txt || '';
+        m.classList.toggle('error', !!error);
+    }
+    function pintarEstadoOrc() {
+        const est = document.getElementById('orcEstado');
+        document.getElementById('btnOrcEliminar').disabled = !datosOrc;
+        const vela = (datosOrc && datosOrc.vela) ? datosOrc.vela.replace('-', '') : '';
+        if (!datosOrc) { est.textContent = 'Sin archivo cargado'; return; }
+        const det = [datosOrc.barco, vela, datosOrc.ref && ('Ref. ' + datosOrc.ref), datosOrc.valido && ('válido hasta ' + datosOrc.valido)].filter(Boolean).join(' · ');
+        est.textContent = det || 'Certificado cargado';
+    }
+    async function cargarOrc(archivo) {
+        if (!archivo) return;
+        mensajeOrc('Leyendo el archivo…');
+        try {
+            const esPdf = /\.pdf$/i.test(archivo.name) || archivo.type === 'application/pdf';
+            let texto;
+            if (esPdf) texto = await textoDePdf(await archivo.arrayBuffer());
+            else {
+                const bruto = await archivo.text();
+                const esMht = /\.mht(ml)?$/i.test(archivo.name) || /^\s*(MIME-Version:|From:|Content-Type:\s*multipart)/i.test(bruto.slice(0, 600));
+                const cuerpo = esMht ? htmlDeMht(bruto) : bruto;
+                texto = /<\s*(html|table|body|div|tr)\b/i.test(cuerpo) ? textoDeHtml(cuerpo) : cuerpo;
+            }
+            const p = extraerPolares(texto);
+            datosOrc = Object.assign({ nombre: archivo.name }, p);
+            mensajeOrc('');
+            try { localStorage.setItem(CLAVE_ORC, JSON.stringify(datosOrc)); }
+            catch (e) { mensajeOrc('Archivo leído, pero no se ha podido guardar en este dispositivo.', true); }
+        } catch (e) {
+            mensajeOrc(e.message || 'No se ha podido leer el archivo.', true);
+        }
+        pintarEstadoOrc();
+        actualizarLaylines();
+    }
+    function eliminarOrc() {
+        datosOrc = null;
+        try { localStorage.removeItem(CLAVE_ORC); } catch (e) {}
+        mensajeOrc('');
+        pintarEstadoOrc();
+        actualizarLaylines();
+    }
+    function cargarOrcGuardado() {
+        try {
+            const raw = localStorage.getItem(CLAVE_ORC);
+            if (raw) {
+                const d = JSON.parse(raw);
+                if (d && Array.isArray(d.winds) && Array.isArray(d.beat) && Array.isArray(d.gybe)) datosOrc = d;
+            }
+        } catch (e) {}
+        pintarEstadoOrc();
+    }
+    // Interpolación lineal entre columnas de viento; fuera de la tabla se usa el valor del extremo.
+    function interpolarPorViento(winds, vals, w) {
+        if (w <= winds[0]) return vals[0];
+        if (w >= winds[winds.length - 1]) return vals[vals.length - 1];
+        for (let i = 0; i < winds.length - 1; i++) {
+            if (w >= winds[i] && w <= winds[i + 1]) {
+                const f = (w - winds[i]) / (winds[i + 1] - winds[i]);
+                return vals[i] + f * (vals[i + 1] - vals[i]);
+            }
+        }
+        return NaN;
+    }
+    function norm360(a) { return ((a % 360) + 360) % 360; }
+    function fmtGrados(a, entero) {
+        return (entero ? Math.round(a) % 360 : Math.round(a * 10) / 10).toString().replace('.', ',') + '°';
+    }
+    function actualizarLaylines() {
+        const set = (id, v, tal) => { document.getElementById(id).textContent = (v === null || isNaN(v)) ? '—' : fmtGrados(v, !tal); };
+        const rumbo = num(document.getElementById('ejeViento').value);
+        const kts = num(document.getElementById('intensidadViento').value);
+        const hayRumbo = !isNaN(rumbo);
+        set('llRumbo', hayRumbo ? norm360(rumbo) : null, true);
+        set('llPopa', hayRumbo ? norm360(rumbo + 180) : null);
+        let beat = null, gybe = null;
+        if (datosOrc && !isNaN(kts)) {
+            beat = interpolarPorViento(datosOrc.winds, datosOrc.beat, kts);
+            gybe = interpolarPorViento(datosOrc.winds, datosOrc.gybe, kts);
+        }
+        const ok = hayRumbo && beat !== null;
+        set('llCenidaEst', ok ? norm360(rumbo + beat) : null);
+        set('llCenidaBab', ok ? norm360(rumbo - beat) : null);
+        set('llLargoEst', ok ? norm360(rumbo + gybe) : null);
+        set('llLargoBab', ok ? norm360(rumbo - gybe) : null);
+    }
+
+    function borrarDatos() {
+        clearTimeout(temporizadorGuardado);
+        try { localStorage.removeItem(CLAVE); } catch (e) {}
+        puntosGPS = { comite: null, pin: null };
+        aplicarCampos(CAMPOS_INICIALES);
+        waypointsCosteros = [];
+        inicializarWaypointCosteroInicial();
+        vista = { x: 0, y: 0, z: 1 };
+        aplicarEstadoVisual();
+    }
+
+    function ajustarCanvas() {
+        const dpr = window.devicePixelRatio || 1;
+        W = canvas.parentElement.clientWidth;
+        H = canvas.parentElement.clientHeight;
+        canvas.width = Math.round(W * dpr);
+        canvas.height = Math.round(H * dpr);
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        actualizarDibujo();
+    }
+    window.addEventListener('load', () => {
+        cargarOrcGuardado();
+        restaurarEstado();
+        inicializarWaypointCosteroInicial();
+        hemisferiosPorDefecto();
+        ajustarCanvas();
+        inicializarWaypointCosteroInicial();
+        actualizarLaylines();
+    });
+    window.addEventListener('resize', ajustarCanvas);
+
+    function inicializarWaypointCosteroInicial() {
+        if (waypointsCosteros.length === 0) {
+            waypointsCosteros.push({ nombre: 'Waypoint 1', latDeg: '', latMin: '', latHem: 'N', lonDeg: '', lonMin: '', lonHem: 'W' });
+            renderizarWaypointsCosteros();
+        }
+    }
+
+    function elegirTipo(tipo) {
+        document.getElementById('raceType').value = tipo;
+        vista = { x: 0, y: 0, z: 1 };
+        document.querySelectorAll('.type-tile').forEach(b => {
+            const activo = b.dataset.tipo === tipo;
+            b.classList.toggle('active', activo);
+            b.setAttribute('aria-checked', activo ? 'true' : 'false');
+        });
+        cambiarTipoRegata();
+    }
+
+    // En costera la fila es siempre de 3 casillas (el interruptor ocupa 1/3); con desmarque activo se añaden Distancia y Rumbo.
+    function actualizarUIDesmarque() {
+        const tipo = document.getElementById('raceType').value;
+        const activo = tipo === 'costera' && document.getElementById('checkCosteraOffset').checked;
+        const costera = tipo === 'costera';
+        document.getElementById('tileDesmDist').classList.toggle('hidden', !activo);
+        document.getElementById('tileDesmRumbo').classList.toggle('hidden', !activo);
+        document.getElementById('gridParametros').classList.toggle('tres', costera);
+    }
+
+    // El rumbo del desmarque sigue al eje del viento mientras no se haya editado a otro valor.
+    let ventoPrevio = '';
+    function alCambiarViento() {
+        const viento = document.getElementById('ejeViento').value;
+        const rumbo = document.getElementById('costeraOffsetRumbo');
+        if (rumbo.value.trim() === '' || rumbo.value.trim() === ventoPrevio.trim()) rumbo.value = viento;
+        ventoPrevio = viento;
+        actualizarLaylines();
+        actualizarDibujo();
+    }
+
+    function cambiarTipoRegata() {
+        const tipo = document.getElementById('raceType').value;
+        const esTrianguloGenerico = (tipo === 'triangulo' || tipo === 'triangulo_olimpico');
+
+        document.getElementById('opcionesBastones').classList.toggle('hidden', tipo !== 'bastones');
+        document.getElementById('opcionesCostera').classList.toggle('hidden', tipo !== 'costera');
+        // Distancia salvo en costera; mangas solo en bastones.
+        document.getElementById('tileDistancia').classList.toggle('hidden', tipo === 'costera');
+        document.getElementById('tileMangas').classList.toggle('hidden', tipo !== 'bastones');
+        document.getElementById('tileDesmarque').classList.toggle('hidden', tipo !== 'costera');
+        actualizarUIDesmarque();
+
+        actualizarDibujo();
+    }
+
+    function toggleOffset() {
+        const activo = document.getElementById('checkOffset').checked;
+        document.getElementById('bloqueOffset').classList.toggle('hidden', !activo);
+        actualizarDibujo();
+    }
+
+    function togglePuertas() {
+        const activo = document.getElementById('checkPuertas').checked;
+        document.getElementById('bloquePuertas').classList.toggle('hidden', !activo);
+        actualizarDibujo();
+    }
+
+    function toggleCosteraOffset() {
+        actualizarUIDesmarque();
+        actualizarDibujo();
+    }
+
+    function agregarWaypointCostero() {
+        waypointsCosteros.push({ nombre: `Waypoint ${waypointsCosteros.length + 1}`, latDeg: '', latMin: '', latHem: 'N', lonDeg: '', lonMin: '', lonHem: 'W' });
+        renderizarWaypointsCosteros();
+    }
+
+    function eliminarWaypointCostero(index) {
+        waypointsCosteros.splice(index, 1);
+        if (waypointsCosteros.length === 0) {
+            inicializarWaypointCosteroInicial();
+        } else {
+            renderizarWaypointsCosteros();
+        }
+        actualizarDibujo();
+    }
+
+    function actualizarDatoWaypoint(index, campo, valor) {
+        waypointsCosteros[index][campo] = valor;
+        actualizarDibujo();
+    }
+
+    function renderizarWaypointsCosteros() {
+        const container = document.getElementById('listaWaypointsContainer');
+        container.innerHTML = '';
+        waypointsCosteros.forEach((wp, index) => {
+            const div = document.createElement('div');
+            div.className = 'waypoint-item';
+            div.innerHTML = `
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
+                    <input type="text" value="${esc(wp.nombre)}" placeholder="Nombre baliza" oninput="actualizarDatoWaypoint(${index}, 'nombre', this.value)" style="font-weight:bold; width: 75%;">
+                    ${waypointsCosteros.length > 1 ? `<button class="btn-trash" style="width:34px; flex:none; margin:0 0 0 8px;" onclick="eliminarWaypointCostero(${index})" aria-label="Borrar waypoint" title="Borrar waypoint"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14M10 11v6M14 11v6"/></svg></button>` : ''}
+                </div>
+                <div style="margin-bottom:4px;"><label style="font-size:.7rem; color:var(--text-gray);">Latitud (º, ' .000):</label>
+                    <div class="dm-grid">
+                        <input type="text" inputmode="decimal" autocomplete="off" value="${wp.latDeg}" placeholder="º" oninput="actualizarDatoWaypoint(${index}, 'latDeg', this.value)">
+                        <input type="text" inputmode="decimal" autocomplete="off" value="${wp.latMin}" placeholder="'" oninput="actualizarDatoWaypoint(${index}, 'latMin', this.value)">
+                        <select onchange="actualizarDatoWaypoint(${index}, 'latHem', this.value)">
+                            <option value="N" ${wp.latHem === 'N' ? 'selected' : ''}>N</option>
+                            <option value="S" ${wp.latHem === 'S' ? 'selected' : ''}>S</option>
+                        </select>
+                    </div>
+                </div>
+                <div><label style="font-size:.7rem; color:var(--text-gray);">Longitud (º, ' .000):</label>
+                    <div class="dm-grid">
+                        <input type="text" inputmode="decimal" autocomplete="off" value="${wp.lonDeg}" placeholder="º" oninput="actualizarDatoWaypoint(${index}, 'lonDeg', this.value)">
+                        <input type="text" inputmode="decimal" autocomplete="off" value="${wp.lonMin}" placeholder="'" oninput="actualizarDatoWaypoint(${index}, 'lonMin', this.value)">
+                        <select onchange="actualizarDatoWaypoint(${index}, 'lonHem', this.value)">
+                            <option value="W" ${wp.lonHem === 'W' ? 'selected' : ''}>W</option>
+                            <option value="E" ${wp.lonHem === 'E' ? 'selected' : ''}>E</option>
+                        </select>
+                    </div>
+                </div>
+            `;
+            container.appendChild(div);
+        });
+    }
+
+    function dmToDecimal(deg, min, hem) {
+        let d = num(deg) || 0;
+        let m = num(min) || 0;
+        let val = Math.abs(d) + (m / 60);
+        if (hem === 'S' || hem === 'W') val = -val;
+        return val;
+    }
+
+    function decimalToDM(decimal, isLat = true) {
+        let absVal = Math.abs(decimal);
+        let d = Math.floor(absVal);
+        let m = ((absVal - d) * 60).toFixed(3);
+        let hem = '';
+        if (isLat) {
+            hem = decimal >= 0 ? 'N' : 'S';
+        } else {
+            hem = decimal >= 0 ? 'E' : 'W';
+        }
+        return { deg: d, min: m, hem: hem };
+    }
+
+    function marcarGPS(tipo) {
+        if (!navigator.geolocation) {
+            alert("Geolocalización no disponible en este navegador.");
+            return;
+        }
+        navigator.geolocation.getCurrentPosition(
+            (pos) => {
+                let lat = pos.coords.latitude;
+                let lon = pos.coords.longitude;
+                puntosGPS[tipo] = { lat: lat, lon: lon };
+
+                let latDM = decimalToDM(lat, true);
+                let lonDM = decimalToDM(lon, false);
+
+                document.getElementById(tipo + 'Info').innerHTML =
+                    `Lat: ${latDM.deg}° ${latDM.min}' ${latDM.hem}<br>Lon: ${lonDM.deg}° ${lonDM.min}' ${lonDM.hem}`;
+                document.getElementById('btnDel' + (tipo === 'comite' ? 'Comite' : 'Pin')).classList.remove('hidden');
+
+                document.getElementById(tipo + 'LatDeg').value = latDM.deg;
+                document.getElementById(tipo + 'LatMin').value = latDM.min;
+                document.getElementById(tipo + 'LatHem').value = latDM.hem;
+                document.getElementById(tipo + 'LonDeg').value = lonDM.deg;
+                document.getElementById(tipo + 'LonMin').value = lonDM.min;
+                document.getElementById(tipo + 'LonHem').value = lonDM.hem;
+
+                actualizarDibujo();
+            },
+            (err) => {
+                alert("No se pudo obtener la posición GPS real. (Error: " + err.message + ")");
+            },
+            { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
+        );
+    }
+
+    function eliminarGPS(tipo) {
+        puntosGPS[tipo] = null;
+        document.getElementById(tipo + 'Info').innerText = "Sin registrar";
+        document.getElementById('btnDel' + (tipo === 'comite' ? 'Comite' : 'Pin')).classList.add('hidden');
+        document.getElementById(tipo + 'LatDeg').value = '';
+        document.getElementById(tipo + 'LatMin').value = '';
+        document.getElementById(tipo + 'LonDeg').value = '';
+        document.getElementById(tipo + 'LonMin').value = '';
+        hemisferiosPorDefecto();
+        actualizarDibujo();
+    }
+
+    function actualizarManual(tipo) {
+        let latDeg = document.getElementById(tipo + 'LatDeg').value;
+        let latMin = document.getElementById(tipo + 'LatMin').value;
+        let latHem = document.getElementById(tipo + 'LatHem').value;
+        let lonDeg = document.getElementById(tipo + 'LonDeg').value;
+        let lonMin = document.getElementById(tipo + 'LonMin').value;
+        let lonHem = document.getElementById(tipo + 'LonHem').value;
+
+        if (latDeg !== '' && lonDeg !== '') {
+            let finalLat = dmToDecimal(latDeg, latMin, latHem);
+            let finalLon = dmToDecimal(lonDeg, lonMin, lonHem);
+            puntosGPS[tipo] = { lat: finalLat, lon: finalLon };
+            document.getElementById(tipo + 'Info').innerHTML = `Lat: ${Math.abs(num(latDeg))}° ${num(latMin||0).toFixed(3)}' ${latHem}<br>Lon: ${Math.abs(num(lonDeg))}° ${num(lonMin||0).toFixed(3)}' ${lonHem}`;
+            document.getElementById('btnDel' + (tipo === 'comite' ? 'Comite' : 'Pin')).classList.remove('hidden');
+        } else {
+            puntosGPS[tipo] = null;
+            document.getElementById(tipo + 'Info').innerText = "Sin registrar";
+            document.getElementById('btnDel' + (tipo === 'comite' ? 'Comite' : 'Pin')).classList.add('hidden');
+        }
+        actualizarDibujo();
+    }
+
+    function calcularCoordenadaDestino(lat, lon, distanciaNM, rumboDeg) {
+        const R = 3440.065;
+        const rLat = lat * Math.PI / 180;
+        const rLon = lon * Math.PI / 180;
+        const rBrng = rumboDeg * Math.PI / 180;
+        const dR = distanciaNM / R;
+
+        const lat2 = Math.asin(Math.sin(rLat) * Math.cos(dR) + Math.cos(rLat) * Math.sin(dR) * Math.cos(rBrng));
+        const lon2 = rLon + Math.atan2(Math.sin(rBrng) * Math.sin(dR) * Math.cos(rLat), Math.cos(dR) - Math.sin(rLat) * Math.sin(lat2));
+
+        return { lat: lat2 * 180 / Math.PI, lon: lon2 * 180 / Math.PI };
+    }
+
+    function obtenerNombreArchivoPrueba() {
+        const ahora = new Date();
+        const dd = String(ahora.getDate()).padStart(2, '0');
+        const mm = String(ahora.getMonth() + 1).padStart(2, '0');
+        const aaaa = ahora.getFullYear();
+        const xx = String(ahora.getHours()).padStart(2, '0');
+        const yy = String(ahora.getMinutes()).padStart(2, '0');
+        return `Prueba ${dd} ${mm} ${aaaa} ${xx}h ${yy}min`;
+    }
+
+    function obtenerPuntosCalculados() {
+        const tipo = document.getElementById('raceType').value;
+        let listaPuntos = [];
+
+        if (tipo === 'costera') {
+            if (puntosGPS.pin) {
+                listaPuntos.push({ nombre: 'PIN', lat: puntosGPS.pin.lat, lon: puntosGPS.pin.lon });
+            }
+            if (puntosGPS.comite) {
+                listaPuntos.push({ nombre: 'COMITE', lat: puntosGPS.comite.lat, lon: puntosGPS.comite.lon });
+            }
+
+            let refLat = puntosGPS && puntosGPS.comite ? puntosGPS.comite.lat : 39.4;
+            let refLon = puntosGPS && puntosGPS.comite ? puntosGPS.comite.lon : -0.3;
+
+            if (document.getElementById('checkCosteraOffset').checked) {
+                let cDist = num(document.getElementById('costeraOffsetDist').value);
+                let cRumbo = num(document.getElementById('costeraOffsetRumbo').value);
+                if (!isNaN(cDist) && !isNaN(cRumbo)) {
+                    const offCostera = calcularCoordenadaDestino(refLat, refLon, cDist, cRumbo);
+                    listaPuntos.push({ nombre: 'DESMARQUE', lat: offCostera.lat, lon: offCostera.lon });
+                }
+            }
+
+            waypointsCosteros.forEach(wp => {
+                let latVal = dmToDecimal(wp.latDeg, wp.latMin, wp.latHem);
+                let lonVal = dmToDecimal(wp.lonDeg, wp.lonMin, wp.lonHem);
+                if (!isNaN(latVal) && !isNaN(lonVal) && (wp.latDeg !== '' || wp.lonDeg !== '')) {
+                    let cleanName = (wp.nombre || 'WAYPOINT').normalize("NFD").replace(/[̀-ͯ]/g, "").toUpperCase();
+                    listaPuntos.push({ nombre: cleanName, lat: latVal, lon: lonVal });
+                }
+            });
+
+            if (puntosGPS.comite) {
+                listaPuntos.push({ nombre: 'COMITE', lat: puntosGPS.comite.lat, lon: puntosGPS.comite.lon });
+            }
+
+        } else {
+            if (!puntosGPS.comite || !puntosGPS.pin) return null;
+
+            const ejeViento = num(document.getElementById('ejeViento').value);
+            const distancia = num(document.getElementById('distanciaBarlo').value);
+            if (isNaN(ejeViento) || isNaN(distancia)) return null;
+
+            const centroLat = (puntosGPS.comite.lat + puntosGPS.pin.lat) / 2;
+            const centroLon = (puntosGPS.comite.lon + puntosGPS.pin.lon) / 2;
+
+            if (tipo === 'bastones') {
+                let numMangas = parseInt(document.getElementById('numMangas').value) || 1;
+
+                listaPuntos.push({ nombre: 'PIN', lat: puntosGPS.pin.lat, lon: puntosGPS.pin.lon });
+                listaPuntos.push({ nombre: 'COMITE', lat: puntosGPS.comite.lat, lon: puntosGPS.comite.lon });
+
+                const barlo = calcularCoordenadaDestino(centroLat, centroLon, distancia, ejeViento);
+
+                let desm = null;
+                if (document.getElementById('checkOffset').checked) {
+                    let offDist = num(document.getElementById('offsetDist').value) || 0.1;
+                    let offAng = ejeViento - (num(document.getElementById('offsetAng').value) || 90);
+                    desm = calcularCoordenadaDestino(barlo.lat, barlo.lon, offDist, offAng);
+                }
+
+                let puerta2P = null;
+                let puerta2S = null;
+                if (document.getElementById('checkPuertas').checked) {
+                    let distLinea = num(document.getElementById('puertasDistLinea').value) || 0.2;
+                    let anchoMetros = num(document.getElementById('puertasAncho').value) || 50;
+                    const anchoNM = anchoMetros / 1852;
+
+                    const centroPuerta = calcularCoordenadaDestino(centroLat, centroLon, distLinea, ejeViento);
+                    puerta2P = calcularCoordenadaDestino(centroPuerta.lat, centroPuerta.lon, anchoNM / 2, ejeViento + 90);
+                    puerta2S = calcularCoordenadaDestino(centroPuerta.lat, centroPuerta.lon, anchoNM / 2, ejeViento - 90);
+                }
+
+                for (let i = 1; i <= numMangas; i++) {
+                    listaPuntos.push({ nombre: 'BALIZA 1', lat: barlo.lat, lon: barlo.lon });
+                    if (document.getElementById('checkOffset').checked && desm) {
+                        listaPuntos.push({ nombre: 'OFFSET', lat: desm.lat, lon: desm.lon });
+                    }
+                    if (i < numMangas) {
+                        if (document.getElementById('checkPuertas').checked && puerta2P && puerta2S) {
+                            listaPuntos.push({ nombre: 'PUERTA 2P', lat: puerta2P.lat, lon: puerta2P.lon });
+                            listaPuntos.push({ nombre: 'PUERTA 2S', lat: puerta2S.lat, lon: puerta2S.lon });
+                        } else {
+                            listaPuntos.push({ nombre: 'PIN', lat: puntosGPS.pin.lat, lon: puntosGPS.pin.lon });
+                        }
+                    }
+                }
+                listaPuntos.push({ nombre: 'COMITE', lat: puntosGPS.comite.lat, lon: puntosGPS.comite.lon });
+
+            } else if (tipo === 'triangulo' || tipo === 'triangulo_olimpico') {
+                const barlo = calcularCoordenadaDestino(centroLat, centroLon, distancia, ejeViento);
+                let anguloReach = ejeViento - 120;
+                const reach = calcularCoordenadaDestino(barlo.lat, barlo.lon, distancia, anguloReach);
+
+                listaPuntos.push({ nombre: 'PIN', lat: puntosGPS.pin.lat, lon: puntosGPS.pin.lon });
+                listaPuntos.push({ nombre: 'COMITE', lat: puntosGPS.comite.lat, lon: puntosGPS.comite.lon });
+                listaPuntos.push({ nombre: 'BALIZA 1', lat: barlo.lat, lon: barlo.lon });
+                listaPuntos.push({ nombre: 'BALIZA 2', lat: reach.lat, lon: reach.lon });
+
+                if (tipo === 'triangulo') {
+                    listaPuntos.push({ nombre: 'COMITE', lat: puntosGPS.comite.lat, lon: puntosGPS.comite.lon });
+                } else if (tipo === 'triangulo_olimpico') {
+                    listaPuntos.push({ nombre: 'PIN', lat: puntosGPS.pin.lat, lon: puntosGPS.pin.lon });
+                    listaPuntos.push({ nombre: 'BALIZA 1', lat: barlo.lat, lon: barlo.lon });
+                    listaPuntos.push({ nombre: 'COMITE', lat: puntosGPS.comite.lat, lon: puntosGPS.comite.lon });
+                }
+            }
+        }
+
+        return listaPuntos.length > 0 ? listaPuntos : null;
+    }
+
+    function obtenerRutaGPX() {
+        const tipo = document.getElementById('raceType').value;
+        let puntosTrack = [];
+
+        if (tipo === 'costera') {
+            let refLat = puntosGPS && puntosGPS.comite ? puntosGPS.comite.lat : 39.4;
+            let refLon = puntosGPS && puntosGPS.comite ? puntosGPS.comite.lon : -0.3;
+
+            if (document.getElementById('checkCosteraOffset').checked) {
+                let cDist = num(document.getElementById('costeraOffsetDist').value);
+                let cRumbo = num(document.getElementById('costeraOffsetRumbo').value);
+                if (!isNaN(cDist) && !isNaN(cRumbo)) {
+                    const offCostera = calcularCoordenadaDestino(refLat, refLon, cDist, cRumbo);
+                    puntosTrack.push({ nombre: 'DESMARQUE', lat: offCostera.lat, lon: offCostera.lon });
+                }
+            }
+
+            waypointsCosteros.forEach(wp => {
+                let latVal = dmToDecimal(wp.latDeg, wp.latMin, wp.latHem);
+                let lonVal = dmToDecimal(wp.lonDeg, wp.lonMin, wp.lonHem);
+                if (!isNaN(latVal) && !isNaN(lonVal) && (wp.latDeg !== '' || wp.lonDeg !== '')) {
+                    let cleanName = (wp.nombre || 'WAYPOINT').normalize("NFD").replace(/[̀-ͯ]/g, "").toUpperCase();
+                    puntosTrack.push({ nombre: cleanName, lat: latVal, lon: lonVal });
+                }
+            });
+
+            if (puntosGPS.comite && puntosTrack.length > 0) {
+                puntosTrack.push({ nombre: 'COMITE', lat: puntosGPS.comite.lat, lon: puntosGPS.comite.lon });
+            }
+
+            return puntosTrack.length > 0 ? puntosTrack : null;
+        }
+
+        if (!puntosGPS.comite || !puntosGPS.pin) return null;
+
+        const ejeViento = num(document.getElementById('ejeViento').value);
+        const distancia = num(document.getElementById('distanciaBarlo').value);
+        if (isNaN(ejeViento) || isNaN(distancia)) return null;
+
+        const centroLat = (puntosGPS.comite.lat + puntosGPS.pin.lat) / 2;
+        const centroLon = (puntosGPS.comite.lon + puntosGPS.pin.lon) / 2;
+        const barlo = calcularCoordenadaDestino(centroLat, centroLon, distancia, ejeViento);
+
+        if (tipo === 'bastones') {
+            let numMangas = parseInt(document.getElementById('numMangas').value) || 1;
+
+            let desm = null;
+            if (document.getElementById('checkOffset').checked) {
+                let offDist = num(document.getElementById('offsetDist').value) || 0.1;
+                let offAng = ejeViento - (num(document.getElementById('offsetAng').value) || 90);
+                desm = calcularCoordenadaDestino(barlo.lat, barlo.lon, offDist, offAng);
+            }
+
+            let puerta2P = null;
+            if (document.getElementById('checkPuertas').checked) {
+                let distLinea = num(document.getElementById('puertasDistLinea').value) || 0.2;
+                let anchoMetros = num(document.getElementById('puertasAncho').value) || 50;
+                const anchoNM = anchoMetros / 1852;
+
+                const centroPuerta = calcularCoordenadaDestino(centroLat, centroLon, distLinea, ejeViento);
+                puerta2P = calcularCoordenadaDestino(centroPuerta.lat, centroPuerta.lon, anchoNM / 2, ejeViento + 90);
+            }
+
+            for (let i = 1; i <= numMangas; i++) {
+                puntosTrack.push({ nombre: 'BALIZA 1', lat: barlo.lat, lon: barlo.lon });
+                if (document.getElementById('checkOffset').checked && desm) {
+                    puntosTrack.push({ nombre: 'OFFSET', lat: desm.lat, lon: desm.lon });
+                }
+                if (i < numMangas) {
+                    if (document.getElementById('checkPuertas').checked && puerta2P) {
+                        puntosTrack.push({ nombre: 'PUERTA 2P', lat: puerta2P.lat, lon: puerta2P.lon });
+                    } else {
+                        puntosTrack.push({ nombre: 'PIN', lat: puntosGPS.pin.lat, lon: puntosGPS.pin.lon });
+                    }
+                }
+            }
+            puntosTrack.push({ nombre: 'COMITE', lat: puntosGPS.comite.lat, lon: puntosGPS.comite.lon });
+
+        } else if (tipo === 'triangulo' || tipo === 'triangulo_olimpico') {
+            let anguloReach = ejeViento - 120;
+            const reach = calcularCoordenadaDestino(barlo.lat, barlo.lon, distancia, anguloReach);
+
+            puntosTrack.push({ nombre: 'BALIZA 1', lat: barlo.lat, lon: barlo.lon });
+            puntosTrack.push({ nombre: 'BALIZA 2', lat: reach.lat, lon: reach.lon });
+
+            if (tipo === 'triangulo') {
+                puntosTrack.push({ nombre: 'COMITE', lat: puntosGPS.comite.lat, lon: puntosGPS.comite.lon });
+            } else if (tipo === 'triangulo_olimpico') {
+                puntosTrack.push({ nombre: 'PIN', lat: puntosGPS.pin.lat, lon: puntosGPS.pin.lon });
+                puntosTrack.push({ nombre: 'BALIZA 1', lat: barlo.lat, lon: barlo.lon });
+                puntosTrack.push({ nombre: 'COMITE', lat: puntosGPS.comite.lat, lon: puntosGPS.comite.lon });
+            }
+        }
+
+        return puntosTrack.length > 0 ? puntosTrack : null;
+    }
+
+    /* ================= DIBUJO SOBRE EL MAR DE VALENCIA / PINEDO ================= */
+
+    let AZUL_PROF = escalaColor(MARCA.primario, 0.75), AZUL = MARCA.primario, AZUL_CLARO = escalaColor(MARCA.primario, 1.4), NARANJA = MARCA.secundario;
+    const VERDE = '#22C55E';
+
+    // Costa esquemática (lat, lon), de norte a sur. Aproximada y solo orientativa.
+    const COSTA = [
+        [39.56, -0.337], [39.52, -0.330], [39.49, -0.326], [39.47, -0.322], [39.447, -0.3185],
+        [39.435, -0.3165], [39.425, -0.3140], [39.41, -0.3095], [39.39, -0.3060],
+        [39.37, -0.3030], [39.34, -0.2960], [39.28, -0.2800]
+    ];
+    const ETIQUETAS_TIERRA = [
+        { t: 'VALENCIA', lat: 39.4950, lon: -0.3450 },
+        { t: 'EL SALER', lat: 39.3800, lon: -0.3290 }
+    ];
+
+    // Longitud de la costa a una latitud dada (interpolada sobre COSTA, de norte a sur).
+    function lonCosta(lat) {
+        if (lat >= COSTA[0][0]) return COSTA[0][1];
+        for (let i = 1; i < COSTA.length; i++) {
+            if (lat >= COSTA[i][0]) {
+                const [la0, lo0] = COSTA[i - 1], [la1, lo1] = COSTA[i];
+                return lo0 + (lo1 - lo0) * (la0 - lat) / (la0 - la1);
+            }
+        }
+        return COSTA[COSTA.length - 1][1];
+    }
+
+    function mostrarMarcaje(x, y, color, texto, posicion) {
+        dibujarPuntoConNombre(x, y, color, texto, posicion);
+    }
+
+    function dibujarPuntoConNombre(x, y, color, texto, posicion) {
+        // Pin y Comité comparten icono: círculo blanco con aro y punto azules.
+        const esLinea = texto === 'PIN' || texto === 'COMITE';
+        ctx.beginPath();
+        ctx.arc(x, y, 6.5, 0, Math.PI * 2);
+        ctx.fillStyle = esLinea ? '#FFFFFF' : color;
+        ctx.fill();
+        ctx.lineWidth = 2.5;
+        ctx.strokeStyle = esLinea ? AZUL : '#FFFFFF';
+        ctx.stroke();
+        if (esLinea) {
+            ctx.beginPath();
+            ctx.arc(x, y, 2.2, 0, Math.PI * 2);
+            ctx.fillStyle = AZUL;
+            ctx.fill();
+        }
+
+        ctx.font = "700 11px Inter, sans-serif";
+        let tx = x, ty = y;
+        if (posicion === 'arriba') { ctx.textAlign = 'center'; ty = y - 12; }
+        else if (posicion === 'abajo') { ctx.textAlign = 'center'; ty = y + 21; }
+        else if (posicion === 'derecha') { ctx.textAlign = 'left'; tx = x + 11; ty = y + 4; }
+        else { ctx.textAlign = 'right'; tx = x - 11; ty = y + 4; }
+        ty = Math.max(14, Math.min(H - 8, ty));
+        ctx.lineWidth = 3.5;
+        ctx.lineJoin = 'round';
+        ctx.strokeStyle = 'rgba(6,16,40,.85)';
+        ctx.strokeText(texto, tx, ty);
+        ctx.fillStyle = '#FFFFFF';
+        ctx.fillText(texto, tx, ty);
+        ctx.textAlign = 'left';
+    }
+
+    function flecha(x1, y1, x2, y2) {
+        const mx = (x1 + x2) / 2, my = (y1 + y2) / 2;
+        const a = Math.atan2(y2 - y1, x2 - x1);
+        ctx.save();
+        ctx.translate(mx, my);
+        ctx.rotate(a);
+        ctx.beginPath();
+        ctx.moveTo(6, 0); ctx.lineTo(-5, -5); ctx.lineTo(-5, 5); ctx.closePath();
+        ctx.fillStyle = NARANJA;
+        ctx.strokeStyle = 'rgba(6,16,40,.8)';
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+        ctx.fill();
+        ctx.restore();
+    }
+
+    function formatoGM(valor, esLat) {
+        const a = Math.abs(valor);
+        const d = Math.floor(a);
+        const m = (a - d) * 60;
+        const h = esLat ? (valor >= 0 ? 'N' : 'S') : (valor >= 0 ? 'E' : 'W');
+        return `${d}°${m.toFixed(m % 1 === 0 ? 0 : 1)}'${h}`;
+    }
+
+    function pastilla(texto, x, y, fondo, color) {
+        ctx.font = "700 10px Inter, sans-serif";
+        const tw = ctx.measureText(texto).width + 16;
+        ctx.beginPath();
+        if (ctx.roundRect) ctx.roundRect(x - tw, y - 20, tw, 20, 10); else ctx.rect(x - tw, y - 20, tw, 20);
+        ctx.fillStyle = fondo;
+        ctx.fill();
+        ctx.fillStyle = color;
+        ctx.textAlign = 'right';
+        ctx.fillText(texto, x - 8, y - 6);
+        ctx.textAlign = 'left';
+    }
+
+    function datosDemo(tipo) {
+        // Campo de ejemplo frente a Pinedo, con los mismos cálculos que usa la exportación.
+        const centro = { lat: 39.4280, lon: -0.2880 };
+        const viento = 110;
+        const pin = calcularCoordenadaDestino(centro.lat, centro.lon, 0.04, viento - 90);
+        const comite = calcularCoordenadaDestino(centro.lat, centro.lon, 0.04, viento + 90);
+
+        const ids = ['ejeViento', 'distanciaBarlo', 'numMangas'];
+        const antes = ids.map(id => document.getElementById(id).value);
+        const gpsAntes = puntosGPS;
+        let res = { puntos: null, ruta: null };
+        try {
+            puntosGPS = { pin, comite };
+            document.getElementById('ejeViento').value = viento;
+            document.getElementById('distanciaBarlo').value = 0.8;
+            if (!document.getElementById('numMangas').value) document.getElementById('numMangas').value = 2;
+            res = { puntos: obtenerPuntosCalculados(), ruta: obtenerRutaGPX(), pin, comite };
+        } finally {
+            puntosGPS = gpsAntes;
+            ids.forEach((id, i) => { document.getElementById(id).value = antes[i]; });
+        }
+        return { ...res, viento };
+    }
+
+    function actualizarDibujo() {
+        if (!W || !H) return;
+        if (!moviendoMapa) programarGuardado();
+        const noche = esOscuro();
+        const tipo = document.getElementById('raceType').value;
+
+        let puntos = obtenerPuntosCalculados();
+        let ruta = obtenerRutaGPX();
+        let pin = puntosGPS.pin, comite = puntosGPS.comite;
+        let viento = num(document.getElementById('ejeViento').value);
+        if (isNaN(viento)) viento = null;
+        if (!puntos || !puntos.length) viento = null;
+        let nota = '';
+
+        if (tipo !== 'costera' && !puntos) {
+            if (pin || comite) {
+                puntos = [];
+                if (pin) puntos.push({ nombre: 'PIN', lat: pin.lat, lon: pin.lon });
+                if (comite) puntos.push({ nombre: 'COMITE', lat: comite.lat, lon: comite.lon });
+                ruta = null;
+                nota = 'FALTAN VIENTO Y DISTANCIA';
+            } else {
+                // Sin coordenadas no se dibuja nada: solo el mapa.
+                puntos = null; ruta = null; viento = null;
+            }
+        }
+
+        // Encuadre
+        const todos = [...(puntos || []), ...(ruta || [])];
+        let lat0 = 39.432, lon0 = -0.300, ppn;
+        if (todos.length) {
+            const lats = todos.map(p => p.lat), lons = todos.map(p => p.lon);
+            const minLat = Math.min(...lats), maxLat = Math.max(...lats);
+            const minLon = Math.min(...lons), maxLon = Math.max(...lons);
+            lat0 = (minLat + maxLat) / 2; lon0 = (minLon + maxLon) / 2;
+            const k0 = Math.cos(lat0 * Math.PI / 180);
+            const spanX = (maxLon - minLon) * 60 * k0 * 1.5;
+            const spanY = (maxLat - minLat) * 60 * 1.45;
+            if (tipo === 'bastones') {
+                // Bastones: el recorrido es pequeño, así que se acerca el zoom hasta que llene el mapa.
+                ppn = Math.min(W / Math.max(spanX * 1.3, 0.45), H / Math.max(spanY * 1.3, 0.45 * H / W));
+            } else {
+                ppn = Math.min(W / Math.max(spanX * 1.25, 4.4), H / Math.max(spanY * 1.25, 4.4 * H / W));
+            }
+        } else {
+            ppn = W / 4.8;
+        }
+        const k = Math.cos(lat0 * Math.PI / 180);
+        // Encuadre: costa en el cuarto izquierdo (1/4 tierra, 3/4 agua) cuando el campo está frente a Valencia.
+        {
+            const porPx = (px) => px / (60 * k * ppn);
+            const cl = lonCosta(lat0);
+            const cerca = lat0 >= 39.28 && lat0 <= 39.56 &&
+                todos.every(p => p.lon > cl - 0.01 && p.lon < cl + 0.15);
+            if (!todos.length || cerca) {
+                let deseado = cl + porPx(0.25 * W);
+                if (todos.length) deseado = Math.max(deseado, Math.max(...todos.map(p => p.lon)) - porPx(0.40 * W));
+                // Solo se aplica si todo el recorrido sigue dentro del mapa; si no, queda centrado.
+                const enMapa = (lo) => { const x = W / 2 + (lo - deseado) * 60 * k * ppn; return x > 0.06 * W && x < 0.94 * W; };
+                if (!todos.length || todos.every(p => enMapa(p.lon))) lon0 = deseado;
+            }
+        }
+        // Zoom y arrastre del usuario sobre el encuadre automático.
+        ppn *= vista.z;
+        lon0 -= vista.x / (60 * k * ppn);
+        lat0 += vista.y / (60 * ppn);
+        const P = (lat, lon) => [W / 2 + (lon - lon0) * 60 * k * ppn, H / 2 - (lat - lat0) * 60 * ppn];
+        const trazo = (lista) => {
+            lista.forEach((c, i) => { const [x, y] = P(c[0], c[1]); i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); });
+        };
+
+        // Mar
+        ctx.clearRect(0, 0, W, H);
+        const g = ctx.createLinearGradient(0, 0, W, H);
+        if (noche) { g.addColorStop(0, escalaColor(AZUL, 0.8)); g.addColorStop(0.55, escalaColor(AZUL, 0.58)); g.addColorStop(1, escalaColor(AZUL, 0.3)); }
+        else { g.addColorStop(0, AZUL_CLARO); g.addColorStop(0.55, AZUL); g.addColorStop(1, AZUL_PROF); }
+        ctx.fillStyle = g;
+        ctx.fillRect(0, 0, W, H);
+
+        // Cuadrícula de latitud y longitud
+        const pasos = [0.5, 1, 2, 5, 10];
+        const pasoMin = pasos.find(m => (m / 60) * 60 * ppn >= 70) || 10;
+        const paso = pasoMin / 60;
+        const latMin = lat0 - (H / 2) / (60 * ppn), latMax = lat0 + (H / 2) / (60 * ppn);
+        const lonMin = lon0 - (W / 2) / (60 * k * ppn), lonMax = lon0 + (W / 2) / (60 * k * ppn);
+        ctx.lineWidth = 1;
+        ctx.strokeStyle = 'rgba(255,255,255,.10)';
+        ctx.font = "500 9px Inter, sans-serif";
+        ctx.fillStyle = 'rgba(255,255,255,.55)';
+        for (let la = Math.ceil(latMin / paso) * paso; la < latMax; la += paso) {
+            const y = P(la, lon0)[1];
+            ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke();
+            ctx.textAlign = 'right'; ctx.fillText(formatoGM(la, true), W - 6, y - 3);
+        }
+        for (let lo = Math.ceil(lonMin / paso) * paso; lo < lonMax; lo += paso) {
+            const x = P(lat0, lo)[0];
+            ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke();
+            ctx.textAlign = 'left'; ctx.fillText(formatoGM(lo, false), x + 3, H - 6);
+        }
+        ctx.textAlign = 'left';
+
+        // Aguas someras junto a la costa
+        ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+        [[0.45, .10], [0.28, .12], [0.12, .16]].forEach(([nm, a]) => {
+            ctx.beginPath(); trazo(COSTA);
+            ctx.lineWidth = nm * ppn * 2;
+            ctx.strokeStyle = `rgba(125,170,245,${a})`;
+            ctx.stroke();
+        });
+        ctx.lineCap = 'butt';
+
+        // Tierra
+        ctx.beginPath();
+        trazo(COSTA);
+        const sur = COSTA[COSTA.length - 1], norte = COSTA[0];
+        let [ox, oy] = P(sur[0], -0.7); ctx.lineTo(ox, oy);
+        [ox, oy] = P(norte[0], -0.7); ctx.lineTo(ox, oy);
+        ctx.closePath();
+        ctx.fillStyle = noche ? '#262D3D' : '#ECE7DB';
+        ctx.fill();
+
+        // Playa
+        ctx.beginPath(); trazo(COSTA);
+        ctx.lineWidth = 3; ctx.strokeStyle = noche ? '#6B5D45' : '#F6D9A8'; ctx.stroke();
+
+        // Nombres en tierra
+        ETIQUETAS_TIERRA.forEach(e => {
+            const [x, y] = P(e.lat, e.lon);
+            ctx.font = `700 ${e.s || 11}px Inter, sans-serif`;
+            ctx.fillStyle = noche ? '#7F8AA3' : '#8C8671';
+            ctx.textAlign = 'center';
+            if (x > 10 && x < W - 10 && y > 10 && y < H - 10) ctx.fillText(e.t, x, y);
+        });
+        ctx.textAlign = 'left';
+        const [mx, my] = P(39.425, -0.2700);
+        ctx.font = "italic 500 11px Inter, sans-serif";
+        ctx.fillStyle = 'rgba(255,255,255,.35)';
+        if (mx < W - 70) ctx.fillText('Mar Mediterráneo', Math.max(10, mx), Math.min(H - 24, Math.max(24, my)));
+
+        // Línea de salida
+        if (pin && comite) {
+            const [ax, ay] = P(pin.lat, pin.lon), [bx, by] = P(comite.lat, comite.lon);
+            ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(bx, by);
+            ctx.lineWidth = 3; ctx.strokeStyle = '#FFFFFF'; ctx.setLineDash([6, 4]); ctx.stroke(); ctx.setLineDash([]);
+        }
+
+        // Recorrido
+        if (ruta && ruta.length) {
+            const camino = [];
+            // El recorrido sale del centro de la línea (en la costera, sin Pin, del Comité).
+            if (pin && comite) camino.push({ lat: (pin.lat + comite.lat) / 2, lon: (pin.lon + comite.lon) / 2 });
+            else if (tipo === 'costera' && comite) camino.push({ lat: comite.lat, lon: comite.lon });
+            ruta.forEach(r => camino.push(r));
+            ctx.lineWidth = 2.4; ctx.strokeStyle = NARANJA; ctx.setLineDash([8, 5]); ctx.lineJoin = 'round';
+            ctx.beginPath();
+            camino.forEach((c, i) => { const [x, y] = P(c.lat, c.lon); i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); });
+            ctx.stroke(); ctx.setLineDash([]);
+        }
+
+        // Balizas
+        const vistos = new Set();
+        (puntos || []).forEach(p => {
+            const clave = p.nombre + p.lat.toFixed(6) + p.lon.toFixed(6);
+            if (vistos.has(clave)) return;
+            vistos.add(clave);
+            const [x, y] = P(p.lat, p.lon);
+            let color = NARANJA, pos = 'arriba';
+            if (p.nombre === 'PIN') { pos = 'izquierda'; }
+            else if (p.nombre === 'COMITE') { color = '#FFFFFF'; pos = 'derecha'; }
+            else if (p.nombre.indexOf('PUERTA') === 0) { color = NARANJA; pos = p.nombre.endsWith('S') ? 'izquierda' : 'derecha'; }
+            else if (p.nombre === 'OFFSET') { pos = 'izquierda'; }
+            else if (tipo === 'costera') { pos = 'derecha'; }
+            dibujarPuntoConNombre(x, y, color, p.nombre, pos);
+        });
+
+        // Rosa de los vientos y viento
+        ctx.save();
+        ctx.translate(34, 40);
+        ctx.beginPath(); ctx.arc(0, 0, 22, 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(6,16,40,.45)'; ctx.fill();
+        ctx.beginPath(); ctx.moveTo(0, -17); ctx.lineTo(5, 3); ctx.lineTo(0, 0); ctx.lineTo(-5, 3); ctx.closePath();
+        ctx.fillStyle = '#FFFFFF'; ctx.fill();
+        ctx.font = "700 10px Inter, sans-serif"; ctx.fillStyle = '#FFFFFF'; ctx.textAlign = 'center';
+        ctx.fillText('N', 0, 17);
+        ctx.restore();
+
+        if (viento !== null) {
+            const b = (viento + 180) * Math.PI / 180;
+            ctx.save();
+            ctx.translate(W - 36, 40);
+            ctx.beginPath(); ctx.arc(0, 0, 22, 0, Math.PI * 2);
+            ctx.fillStyle = 'rgba(6,16,40,.45)'; ctx.fill();
+            ctx.rotate(b);
+            ctx.beginPath();
+            ctx.moveTo(0, -16); ctx.lineTo(8, -4); ctx.lineTo(3, -4); ctx.lineTo(3, 14); ctx.lineTo(-3, 14); ctx.lineTo(-3, -4); ctx.lineTo(-8, -4); ctx.closePath();
+            ctx.fillStyle = NARANJA; ctx.fill();
+            ctx.restore();
+            ctx.font = "700 10px Inter, sans-serif"; ctx.fillStyle = '#FFFFFF'; ctx.textAlign = 'center';
+            ctx.fillText('VIENTO ' + String(Math.round(((viento % 360) + 360) % 360)).padStart(3, '0') + '°', W - 36, 76);
+            ctx.textAlign = 'left';
+        }
+
+        // Escala
+        const opciones = [0.05, 0.1, 0.25, 0.5, 1, 2];
+        const escala = opciones.reduce((a, b) => Math.abs(b * ppn - 90) < Math.abs(a * ppn - 90) ? b : a);
+        const ex = 14, ey = H - 18, ew = escala * ppn;
+        ctx.lineWidth = 3; ctx.strokeStyle = '#FFFFFF';
+        ctx.beginPath(); ctx.moveTo(ex, ey - 5); ctx.lineTo(ex, ey); ctx.lineTo(ex + ew, ey); ctx.lineTo(ex + ew, ey - 5); ctx.stroke();
+        ctx.font = "700 10px Inter, sans-serif"; ctx.fillStyle = '#FFFFFF';
+        ctx.fillText(escala + ' NM', ex, ey - 9);
+
+        if (nota) pastilla(nota, W / 2 + (nota.length * 6 + 16) / 2, 66, NARANJA, '#FFFFFF');
+    }
+
+    function exportarGPX() {
+        const tipo = document.getElementById('raceType').value;
+        const puntosTrack = obtenerRutaGPX();
+            const nombreBase = obtenerNombreArchivoPrueba();
+
+        if (!puntosTrack) {
+            alert("Faltan coordenadas de Comité y Pin o parámetros necesarios para generar la ruta.");
+            return;
+        }
+
+        let gpx = `<?xml version="1.0" encoding="UTF-8"?>
+<gpx version="1.1" creator="${esc(MARCA.nombre.toUpperCase())} App" xmlns="http://www.topografix.com/GPX/1/1">
+  <metadata><name>${nombreBase}</name></metadata>\n`;
+
+        if (puntosGPS.pin) {
+            gpx += `  <wpt lat="${puntosGPS.pin.lat.toFixed(6)}" lon="${puntosGPS.pin.lon.toFixed(6)}"><name>PIN</name></wpt>\n`;
+        }
+        if (puntosGPS.comite) {
+            gpx += `  <wpt lat="${puntosGPS.comite.lat.toFixed(6)}" lon="${puntosGPS.comite.lon.toFixed(6)}"><name>COMITE</name></wpt>\n`;
+        }
+
+        gpx += `  <trk>
+    <name>${nombreBase}</name>
+    <trkseg>\n`;
+
+        puntosTrack.forEach(p => {
+            gpx += `      <trkpt lat="${p.lat.toFixed(6)}" lon="${p.lon.toFixed(6)}"><name>${p.nombre}</name></trkpt>\n`;
+        });
+
+        gpx += `    </trkseg>
+  </trk>
+</gpx>`;
+
+        const blob = new Blob([gpx], { type: 'application/gpx+xml' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `${nombreBase}.gpx`;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+    }
+
+    function exportarCSV() {
+        const tipo = document.getElementById('raceType').value;
+        const puntos = obtenerPuntosCalculados();
+
+        if (!puntos) {
+            alert("Faltan coordenadas de Comité y Pin o parámetros necesarios.");
+            return;
+        }
+
+        let centroLat = (puntos[0].lat + puntos[1].lat) / 2;
+        let centroLon = (puntos[0].lon + puntos[1].lon) / 2;
+
+        let puntosCsv = [...puntos];
+        puntosCsv.splice(2, 0, { nombre: 'CENTRO LINEA', lat: centroLat, lon: centroLon });
+
+        let vistos = new Set();
+        let puntosUnicos = puntosCsv.filter(p => {
+            if (vistos.has(p.nombre)) {
+                return false;
+            }
+            vistos.add(p.nombre);
+            return true;
+        });
+
+        let csv = "Baliza,Latitud,Longitud\n";
+        puntosUnicos.forEach(p => {
+            csv += `"${p.nombre}",${p.lat.toFixed(6)},${p.lon.toFixed(6)}\n`;
+        });
+
+        const nombreBase = obtenerNombreArchivoPrueba();
+        const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+        const url = URL.createObjectURL(blob);
+        const aElem = document.createElement('a');
+        aElem.href = url;
+        aElem.download = `${nombreBase}.csv`;
+        document.body.appendChild(aElem);
+        aElem.click();
+        document.body.removeChild(aElem);
+    }
+</script>
+
+</body>
+</html>
