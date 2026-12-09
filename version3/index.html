@@ -601,7 +601,7 @@
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14M10 11v5M14 11v5"/></svg>
             </button>
         </div>
-        <input type="file" id="orcArchivo" accept=".html,.htm,.pdf,.txt,text/html,application/pdf,text/plain" hidden onchange="cargarOrc(this.files[0]); this.value='';">
+        <input type="file" id="orcArchivo" hidden onchange="cargarOrc(this.files[0]); this.value='';">
     </div>
     <p class="orc-msg" id="orcMensaje"></p>
     <div class="laylines" aria-label="Laylines teóricos">
@@ -858,6 +858,42 @@
         const vela = ((/International\s+Certificate\s+\d{4}\s+.{1,40}?\s([A-Z]{2,3}[\s-]\d{1,6})\b/.exec(t) || [])[1] || (/\b([A-Z]{2,3}-\d{1,6})\b/.exec(t) || [])[1] || '').replace(/\s+/g, '-');
         return { winds, beat, gybe, ref, barco, valido, vela };
     }
+    // Archivos .mht / .mhtml (página web guardada): contenido MIME con las partes codificadas.
+    function bytesATexto(bytes, cs) {
+        try { return new TextDecoder(cs).decode(bytes); } catch (e) { return new TextDecoder('utf-8').decode(bytes); }
+    }
+    function decodificarParteMht(c, enc, cs) {
+        if (enc === 'base64') {
+            const bin = atob(c.replace(/\s+/g, ''));
+            return bytesATexto(Uint8Array.from(bin, ch => ch.charCodeAt(0)), cs);
+        }
+        if (enc === 'quoted-printable') {
+            const q = c.replace(/=\r?\n/g, '');
+            const bytes = [];
+            for (let i = 0; i < q.length; i++) {
+                if (q[i] === '=' && /^[0-9A-Fa-f]{2}$/.test(q.substr(i + 1, 2))) { bytes.push(parseInt(q.substr(i + 1, 2), 16)); i += 2; }
+                else if (q.charCodeAt(i) < 128) bytes.push(q.charCodeAt(i));
+                else new TextEncoder().encode(q[i]).forEach(b => bytes.push(b));
+            }
+            return bytesATexto(Uint8Array.from(bytes), cs);
+        }
+        return c;
+    }
+    function htmlDeMht(raw) {
+        const mb = /boundary="?([^"\r\n;]+)"?/i.exec(raw.slice(0, 5000));
+        if (!mb) return raw;
+        let out = '';
+        raw.split('--' + mb[1]).forEach(parte => {
+            const corte = parte.search(/\r?\n\r?\n/);
+            if (corte < 0) return;
+            const cab = parte.slice(0, corte);
+            if (!/Content-Type:\s*text\/html/i.test(cab)) return;
+            const enc = ((/Content-Transfer-Encoding:\s*(\S+)/i.exec(cab) || [])[1] || '').toLowerCase();
+            const cs = (/charset="?([\w-]+)"?/i.exec(cab) || [])[1] || 'utf-8';
+            out += decodificarParteMht(parte.slice(corte).replace(/^\s+/, ''), enc, cs) + '\n';
+        });
+        return out || raw;
+    }
     function textoDeHtml(html) {
         const h = html.replace(/<(script|style)[\s\S]*?<\/\1>/gi, ' ')
                       .replace(/<\/t[dh]>/gi, '\t').replace(/<\/(tr|p|div|li|h\d)>|<br\s*\/?>/gi, '\n')
@@ -915,7 +951,9 @@
             if (esPdf) texto = await textoDePdf(await archivo.arrayBuffer());
             else {
                 const bruto = await archivo.text();
-                texto = /<\s*(html|table|body|div|tr)\b/i.test(bruto) ? textoDeHtml(bruto) : bruto;
+                const esMht = /\.mht(ml)?$/i.test(archivo.name) || /^\s*(MIME-Version:|From:|Content-Type:\s*multipart)/i.test(bruto.slice(0, 600));
+                const cuerpo = esMht ? htmlDeMht(bruto) : bruto;
+                texto = /<\s*(html|table|body|div|tr)\b/i.test(cuerpo) ? textoDeHtml(cuerpo) : cuerpo;
             }
             const p = extraerPolares(texto);
             datosOrc = Object.assign({ nombre: archivo.name }, p);
