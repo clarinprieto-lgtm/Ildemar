@@ -417,7 +417,15 @@
     .color-sw[aria-pressed="true"] svg { opacity: 1; filter: drop-shadow(0 0 2px rgba(0,0,0,.6)); }
     .color-sw:focus-visible { outline: 2px solid var(--orange-main); outline-offset: 3px; }
     .color-sw.otro { background: conic-gradient(#EF4444, #F59E0B, #22C55E, #06B6D4, #6366F1, #EC4899, #EF4444); }
-    .color-sw.otro input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; border: 0; padding: 0; }
+    .selector-color { display: none; margin-top: 12px; padding: 12px; border-radius: 14px; background: var(--field-bg); border: 1.5px solid var(--border-color); }
+    .selector-color.abierto { display: block; }
+    .selector-color .fila { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+    .selector-color .fila span { flex: none; width: 82px; font-size: .75rem; font-weight: 700; color: var(--text-gray); }
+    .selector-color input[type=range] { flex: 1; height: 22px; padding: 0; border-radius: 11px; -webkit-appearance: none; appearance: none; border: 1.5px solid var(--border-color); }
+    .selector-color input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 22px; height: 22px; border-radius: 50%; background: #FFFFFF; border: 3px solid #1E293B; }
+    .selector-color input[type=range]::-moz-range-thumb { width: 18px; height: 18px; border-radius: 50%; background: #FFFFFF; border: 3px solid #1E293B; }
+    .selector-color input[type=text] { width: 110px; font-family: monospace; text-transform: uppercase; }
+    .selector-color .fila:last-child { margin-bottom: 0; }
     .ajustes-vista {
         display: flex; align-items: center; gap: 12px; padding: 12px; border-radius: 14px;
         background: linear-gradient(135deg, var(--blue-deep) 0%, var(--blue-dark) 60%, var(--grad-end) 100%);
@@ -472,10 +480,12 @@
     <div class="ajuste-bloque">
         <span class="ajuste-etiqueta">Color principal</span>
         <div class="colores" id="coloresPrimario" role="group" aria-label="Color principal"></div>
+        <div class="selector-color" id="selectorPrimario"></div>
     </div>
     <div class="ajuste-bloque">
         <span class="ajuste-etiqueta">Color secundario</span>
         <div class="colores" id="coloresSecundario" role="group" aria-label="Color secundario"></div>
+        <div class="selector-color" id="selectorSecundario"></div>
     </div>
     <button type="button" class="btn-cerrar-ajustes" onclick="cerrarAjustes()">Guardar y volver</button>
     <button type="button" class="btn-restaurar" onclick="restaurarMarca()">Restaurar valores iniciales</button>
@@ -782,8 +792,7 @@
             cont.innerHTML = paleta.map(c =>
                 '<button type="button" class="color-sw" style="background:' + c + '" aria-pressed="' + (hex(c) === actual) + '" aria-label="Color ' + c + '" onclick="elegirColor(\'' + clave + '\',\'' + c + '\')">' + ICONO_OK + '</button>'
             ).join('') +
-            '<label class="color-sw otro" aria-label="Otro color" title="Otro color"' + (enPaleta ? '' : ' style="background:' + actual + '"') + '>' + (enPaleta ? '' : ICONO_OK) +
-            '<input type="color" value="' + actual.toLowerCase() + '" oninput="elegirColor(\'' + clave + '\', this.value, true)"></label>';
+            '<button type="button" class="color-sw otro" aria-label="Otro color" title="Otro color" aria-pressed="' + (!enPaleta) + '" onclick="alternarSelector(\'' + clave + '\')">' + ICONO_OK + '</button>';
             if (!enPaleta) { const o = cont.querySelector('.otro'); o.style.background = actual; o.setAttribute('aria-pressed', 'true'); }
         };
         swatches('coloresPrimario', PALETA_PRIMARIO, 'primario');
@@ -807,16 +816,80 @@
         MARCA.nombre = v || MARCA_DEFECTO.nombre;
         aplicarMarcaCompleta(false);
     }
-    function elegirColor(clave, valor, desdeSelector) {
-        MARCA[clave] = String(valor).toUpperCase();
-        aplicarMarcaCompleta(!desdeSelector);
-        if (desdeSelector) {
-            // sin reconstruir el selector para no cerrar el cuadro de color; solo marcar los demás como no elegidos
-            const cont = document.getElementById(clave === 'primario' ? 'coloresPrimario' : 'coloresSecundario');
-            cont.querySelectorAll('.color-sw:not(.otro)').forEach(b => b.setAttribute('aria-pressed', 'false'));
-            const o = cont.querySelector('.otro');
-            o.style.background = MARCA[clave]; o.setAttribute('aria-pressed', 'true');
+    function hslAHex(h, sat, l) {
+        sat /= 100; l /= 100;
+        const k = (n) => (n + h / 30) % 12, a = sat * Math.min(l, 1 - l);
+        const f = (n) => Math.round(255 * (l - a * Math.max(-1, Math.min(k(n) - 3, Math.min(9 - k(n), 1)))));
+        return '#' + [f(0), f(8), f(4)].map(v => (v < 16 ? '0' : '') + v.toString(16)).join('').toUpperCase();
+    }
+    function hexAHsl(hex) {
+        const [r, g, b] = [1, 3, 5].map(i => parseInt(hex.substr(i, 2), 16) / 255);
+        const mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn, l = (mx + mn) / 2;
+        let h = 0;
+        if (d) {
+            if (mx === r) h = ((g - b) / d) % 6; else if (mx === g) h = (b - r) / d + 2; else h = (r - g) / d + 4;
+            h *= 60; if (h < 0) h += 360;
         }
+        const sat = d ? d / (1 - Math.abs(2 * l - 1)) : 0;
+        return [Math.round(h), Math.round(sat * 100), Math.round(l * 100)];
+    }
+    function pintarSelector(clave) {
+        const panel = document.getElementById(clave === 'primario' ? 'selectorPrimario' : 'selectorSecundario');
+        const [h, sat, l] = hexAHsl(MARCA[clave]);
+        const fila = (txt, id, max, valor, fondo) =>
+            '<div class="fila"><span>' + txt + '</span><input type="range" min="0" max="' + max + '" value="' + valor + '" data-eje="' + id + '" style="background:' + fondo + '" oninput="moverSelector(\'' + clave + '\')"></div>';
+        panel.innerHTML =
+            fila('Tono', 'h', 360, h, 'linear-gradient(90deg,#f00,#ff0,#0f0,#0ff,#00f,#f0f,#f00)') +
+            fila('Intensidad', 's', 100, sat, 'linear-gradient(90deg,' + hslAHex(h, 0, l) + ',' + hslAHex(h, 100, l) + ')') +
+            fila('Luminosidad', 'l', 100, l, 'linear-gradient(90deg,#000,' + hslAHex(h, sat, 50) + ',#fff)') +
+            '<div class="fila"><span>Código</span><input type="text" maxlength="7" value="' + MARCA[clave] + '" oninput="escribirHex(\'' + clave + '\', this.value)" aria-label="Código hexadecimal"></div>';
+    }
+    function alternarSelector(clave) {
+        const panel = document.getElementById(clave === 'primario' ? 'selectorPrimario' : 'selectorSecundario');
+        const abrir = !panel.classList.contains('abierto');
+        document.querySelectorAll('.selector-color').forEach(p => p.classList.remove('abierto'));
+        if (abrir) { pintarSelector(clave); panel.classList.add('abierto'); }
+    }
+    function moverSelector(clave) {
+        const panel = document.getElementById(clave === 'primario' ? 'selectorPrimario' : 'selectorSecundario');
+        const v = (e) => Number(panel.querySelector('[data-eje="' + e + '"]').value);
+        const hex = hslAHex(v('h'), v('s'), v('l'));
+        MARCA[clave] = hex;
+        aplicarMarcaCompleta(false);
+        marcarSeleccion(clave);
+        panel.querySelector('input[type=text]').value = hex;
+        // actualizar fondos de las barras de intensidad y luminosidad
+        panel.querySelector('[data-eje="s"]').style.background = 'linear-gradient(90deg,' + hslAHex(v('h'), 0, v('l')) + ',' + hslAHex(v('h'), 100, v('l')) + ')';
+        panel.querySelector('[data-eje="l"]').style.background = 'linear-gradient(90deg,#000,' + hslAHex(v('h'), v('s'), 50) + ',#fff)';
+    }
+    function escribirHex(clave, texto) {
+        let t = texto.trim(); if (t[0] !== '#') t = '#' + t;
+        if (!/^#[0-9a-fA-F]{6}$/.test(t)) return;
+        MARCA[clave] = t.toUpperCase();
+        aplicarMarcaCompleta(false);
+        marcarSeleccion(clave);
+        const panel = document.getElementById(clave === 'primario' ? 'selectorPrimario' : 'selectorSecundario');
+        const [h, sat, l] = hexAHsl(MARCA[clave]);
+        [['h', h], ['s', sat], ['l', l]].forEach(([e, val]) => { panel.querySelector('[data-eje="' + e + '"]').value = val; });
+    }
+    function marcarSeleccion(clave) {
+        const cont = document.getElementById(clave === 'primario' ? 'coloresPrimario' : 'coloresSecundario');
+        const paleta = clave === 'primario' ? PALETA_PRIMARIO : PALETA_SECUNDARIO;
+        const enPaleta = paleta.includes(MARCA[clave]);
+        cont.querySelectorAll('.color-sw:not(.otro)').forEach(b => b.setAttribute('aria-pressed', String(b.style.background && rgbAHex(b.style.background) === MARCA[clave])));
+        const o = cont.querySelector('.otro');
+        o.setAttribute('aria-pressed', String(!enPaleta));
+        o.style.background = enPaleta ? '' : MARCA[clave];
+    }
+    function rgbAHex(rgb) {
+        const m = rgb.match(/\d+/g); if (!m) return rgb.toUpperCase();
+        return '#' + m.slice(0, 3).map(n => (Number(n) < 16 ? '0' : '') + Number(n).toString(16)).join('').toUpperCase();
+    }
+    function elegirColor(clave, valor) {
+        MARCA[clave] = String(valor).toUpperCase();
+        aplicarMarcaCompleta(true);
+        const panel = document.getElementById(clave === 'primario' ? 'selectorPrimario' : 'selectorSecundario');
+        if (panel.classList.contains('abierto')) pintarSelector(clave);
     }
     function restaurarMarca() {
         Object.assign(MARCA, MARCA_DEFECTO);
